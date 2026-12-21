@@ -2,7 +2,7 @@
 import { hasCreativeSections, renderCreative } from "./creative-freedom.js";
 import { DIRECTION, GOAL_DIRECTION, PRESENTER_GOALS, composeVisual, planCutaways, universalPack, renderUniversal, universalSections } from "./universal.js";
 import { finishedView } from "./shot-motion.js";
-import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, V314_STABILITY_RULES, LEGACY_MULTI_SHOT_RULE_V313, SILENT_PRESENTER_RULE } from "./video-quality.js";
+import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, V314_STABILITY_RULES, LEGACY_MULTI_SHOT_RULE_V313, SILENT_PRESENTER_RULE, SINGLE_SHOT_RULE } from "./video-quality.js";
 
 export { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE };
 
@@ -1945,10 +1945,17 @@ export function applyVideoQualityRules(masterPrompt) {
   // v3.1.4: upgrade the old 4–7 shot wording from v3.1.3 prompts in place.
   if (text.includes(LEGACY_MULTI_SHOT_RULE_V313)) text = text.replaceAll(LEGACY_MULTI_SHOT_RULE_V313, MULTI_SHOT_RULE);
   const presenterHere = !facelessProduct && !hands;
+  // v3.2.0: a split 15s part is ONE continuous shot — never add the 3–4 shot / cuts rule to it.
+  const singleShot = text.includes(SINGLE_SHOT_RULE);
+  if (singleShot) {
+    text = text.replaceAll(MULTI_SHOT_RULE, SINGLE_SHOT_RULE).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE);
+  }
   for (const rule of [MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, ...V314_STABILITY_RULES]) {
     if (rule === SILENT_PRESENTER_RULE && !presenterHere) continue;
+    if (rule === MULTI_SHOT_RULE && singleShot) continue;
     if (!text.includes(rule)) add.push(rule);
   }
+  if (singleShot && !text.includes(SINGLE_SHOT_RULE)) add.push(SINGLE_SHOT_RULE);
   if (!add.length) return text;
   return text.replace(/\s+$/, "") + "\n\n" + add.join("\n");
 }

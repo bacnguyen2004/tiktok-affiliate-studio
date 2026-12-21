@@ -6,6 +6,76 @@ import { $, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
+import { splitPromptIntoTwoScenes } from "../core/split-scenes.js";
+
+/** v3.2.0: "30-split" generates a normal 30s prompt and shows the 2 × 15s split view. */
+export function selectedDurationSeconds() {
+  const v = $("select-duration")?.value;
+  if (v === "15") return 15;
+  return 30;
+}
+export function splitModeSelected() {
+  return $("select-duration")?.value === "30-split";
+}
+
+let lastSplit = { ok: false, scene1: "", scene2: "", stats: null };
+export function currentSplitScenes() {
+  return lastSplit;
+}
+
+export function refreshSplitScenes() {
+  const text = $("textarea-master-prompt")?.value?.trim() || "";
+  const r = text ? splitPromptIntoTwoScenes(text) : { ok: false, scene1: "", scene2: "", stats: null, reason: "empty" };
+  lastSplit = r;
+  const t1 = $("textarea-scene1");
+  const t2 = $("textarea-scene2");
+  if (t1) t1.value = r.ok ? r.scene1 : "";
+  if (t2) t2.value = r.ok ? r.scene2 : "";
+  const b1 = $("split-scene1-badge");
+  const b2 = $("split-scene2-badge");
+  const badge = $("split-scenes-badge");
+  const note = $("split-scenes-note");
+  if (r.ok) {
+    const s1 = r.stats.scene1Syllables;
+    const s2 = r.stats.scene2Syllables;
+    if (b1) { b1.textContent = `~${s1} tiếng`; b1.className = s1 > 58 ? "chip chip-warn" : "chip chip-success"; }
+    if (b2) { b2.textContent = `~${s2} tiếng`; b2.className = s2 > 58 ? "chip chip-warn" : "chip chip-success"; }
+    if (badge) { badge.textContent = `Tổng ~${r.stats.totalSyllables} tiếng`; badge.className = "chip chip-accent"; }
+    if (note) {
+      const heavy = Math.max(s1, s2) > 58;
+      note.textContent = heavy
+        ? `Kịch bản khá dài cho 15 giây mỗi cảnh (Cảnh ${s1 >= s2 ? 1 : 2} ~${Math.max(s1, s2)} tiếng). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`
+        : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
+    }
+  } else {
+    if (b1) { b1.textContent = "0 tiếng"; b1.className = "chip"; }
+    if (b2) { b2.textContent = "0 tiếng"; b2.className = "chip"; }
+    if (badge) {
+      badge.textContent = !text ? "Chưa có prompt" : "Cần prompt có từ 2 cảnh trở lên";
+      badge.className = "chip";
+    }
+  }
+  return r;
+}
+
+async function copyScene(part) {
+  const r = refreshSplitScenes();
+  const text = part === 2 ? r.scene2 : r.scene1;
+  if (!r.ok || !text) {
+    showToast("Chưa tách được cảnh từ Master Prompt.", "warning");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`Đã sao chép Cảnh ${part} (15s)!`, "success");
+  } catch {
+    const ta = $(part === 2 ? "textarea-scene2" : "textarea-scene1");
+    ta?.focus();
+    ta?.select();
+    setBanner("Không sao chép được tự động. Hãy nhấn Ctrl+C để sao chép.", "warning");
+  }
+}
+
 
 function renderPromptFields() {
   const p = state.currentProject;
@@ -42,7 +112,7 @@ function promptCharacterPayload() {
 
 function promptDirectionOptions() {
   return {
-    duration: Number($("select-duration")?.value || state.settings.videoDuration || 30),
+    duration: $("select-duration")?.value ? selectedDurationSeconds() : (Number(state.settings.videoDuration) === 15 ? 15 : 30),
     format: $("select-format")?.value || state.settings.videoStyle || "auto",
     priceMode: $("select-price-mode")?.value || state.settings.priceMode || "auto",
     environment: $("input-environment")?.value?.trim() || state.settings.environment || "",
@@ -77,7 +147,7 @@ async function saveMasterPrompt(masterPrompt, source = "panel") {
     setBanner("Master Prompt đang trống.", "warning");
     return false;
   }
-  const duration = Number($("select-duration")?.value || 30);
+  const duration = selectedDurationSeconds();
   const caption = $("textarea-caption")?.value?.trim() || "";
   const res = await sendBg({
     type: "SAVE_MASTER_PROMPT",
@@ -110,11 +180,31 @@ async function saveMasterPrompt(masterPrompt, source = "panel") {
 export function initPromptPanel() {
   onStateChange(() => {
     renderPromptFields();
+    refreshSplitScenes();
   });
 
   $("textarea-master-prompt")?.addEventListener("input", () => {
     notifyStateChange();
+    refreshSplitScenes();
   });
+
+  $("select-duration")?.addEventListener("change", () => {
+    const split = splitModeSelected();
+    try { chrome.storage?.local?.set({ splitScenesMode: split }); } catch { /* ignore */ }
+    const box = $("split-scenes-box");
+    if (split && box) box.open = true;
+    refreshSplitScenes();
+  });
+  try {
+    chrome.storage?.local?.get(["splitScenesMode"], (stored) => {
+      const sel = $("select-duration");
+      if (stored?.splitScenesMode && sel && sel.value === "30") sel.value = "30-split";
+    });
+  } catch { /* ignore */ }
+
+  $("btn-copy-scene1")?.addEventListener("click", () => copyScene(1));
+  $("btn-copy-scene2")?.addEventListener("click", () => copyScene(2));
+  refreshSplitScenes();
 
   $("btn-gen-api")?.addEventListener("click", async () => {
     const p = state.currentProject;

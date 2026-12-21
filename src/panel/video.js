@@ -6,6 +6,7 @@ import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange } from "./state.js";
 import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
+import { splitPromptIntoTwoScenes } from "../core/split-scenes.js";
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -132,4 +133,66 @@ export function initVideoPanel() {
       showToast("Đã đánh dấu Video hoàn tất.", "success");
     }
   });
+}
+
+// v3.2.0: send one split 15s part (Cảnh 1 / Cảnh 2) to Grok with the same product + character photos.
+async function sendSplitSceneToGrok(part, btnId) {
+  const p = state.currentProject;
+  if (!p?.productId) {
+    setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
+    return;
+  }
+  const selectedImages = p.selectedImages || [];
+  if (!selectedImages.length) {
+    setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
+    return;
+  }
+  const masterPrompt = currentMasterPromptText();
+  if (!masterPrompt) {
+    setBanner("Chưa có Master Prompt V7. Hãy tạo hoặc dán prompt ở Bước 3 trước.", "warning");
+    return;
+  }
+  const split = splitPromptIntoTwoScenes(masterPrompt);
+  const scenePrompt = part === 2 ? split.scene2 : split.scene1;
+  if (!split.ok || !scenePrompt) {
+    setBanner("Chưa tách được 2 cảnh từ Master Prompt (cần VIDEO STORY có ít nhất 2 cảnh).", "warning");
+    return;
+  }
+  const characterDataUrls = extractCharacterPhotos(activeCharacter());
+  const btn = $(btnId);
+  if (btn) btn.disabled = true;
+  setBanner(`Đang gửi Cảnh ${part} (15s, 1 cú máy liên tục) sang Grok với ${selectedImages.length} ảnh SP${characterDataUrls.length ? ` + ${characterDataUrls.length} ảnh NV` : ""}...`, "info");
+  try {
+    const res = await sendBg({
+      type: "PREPARE_GROK",
+      productId: p.productId,
+      fetchId: p.fetchId,
+      masterPrompt,
+      promptOverride: scenePrompt,
+      singleShot: true,
+      scenePart: part,
+      duration: 15,
+      caption: $("textarea-caption")?.value?.trim() || "",
+      sourceImageUrls: selectedImages,
+      characterDataUrls,
+      format: $("select-format")?.value || "auto",
+      manual: true,
+    });
+    if (!res?.ok) {
+      setBanner(res?.error || `Không gửi được Cảnh ${part} sang Grok.`, "error");
+      showGrokResult(`Không thể gửi Cảnh ${part}`, res?.error || "Lỗi không xác định.", "error");
+      return;
+    }
+    const sent = !!res.fill?.sent;
+    const tone = sent ? "success" : (res.warning || res.fill?.error ? "warning" : "info");
+    setBanner(res.message || `Đã xử lý Cảnh ${part}.`, tone);
+    showGrokResult(sent ? `Đã gửi Cảnh ${part} (15s) vào Grok / Muse` : `Cần kiểm tra Cảnh ${part} trên tab Grok`, res.message || "", tone);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+export function initSplitSceneSendButtons() {
+  $("btn-send-grok-scene1")?.addEventListener("click", () => sendSplitSceneToGrok(1, "btn-send-grok-scene1"));
+  $("btn-send-grok-scene2")?.addEventListener("click", () => sendSplitSceneToGrok(2, "btn-send-grok-scene2"));
 }

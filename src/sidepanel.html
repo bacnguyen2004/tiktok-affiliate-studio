@@ -200,6 +200,7 @@
               <select id="select-duration">
                 <option value="30">30 giây</option>
                 <option value="15">15 giây (Ổn định nhất cho Grok)</option>
+                <option value="30-split">30 giây — Tách 2 cảnh × 15s (Đẹp nhất cho Grok)</option>
               </select>
               <p class="muted-xs" id="duration-grok-hint">Gợi ý: 15 giây ổn định nhất cho Grok. Video 30 giây dễ bị đổi bối cảnh/sản phẩm sau khoảng 15 giây hoặc đứng hình ở cuối.</p>
             </div>
@@ -256,6 +257,30 @@
 
           <textarea id="textarea-master-prompt" rows="10" placeholder="Master Prompt V7 sẽ hiển thị tại đây. Bạn có thể chỉnh sửa trực tiếp rồi bấm Lưu."></textarea>
 
+          <details id="split-scenes-box" class="split-box space-top" open>
+            <summary class="split-summary">
+              <span>Tách 2 cảnh × 15s (= 30s)</span>
+              <span id="split-scenes-badge" class="chip">Chưa có prompt</span>
+            </summary>
+            <p id="split-scenes-note" class="muted-xs">Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.</p>
+            <div class="split-scene">
+              <div class="split-scene-head">
+                <span class="split-scene-title">Cảnh 1 (15s)</span>
+                <span id="split-scene1-badge" class="chip">0 tiếng</span>
+                <button id="btn-copy-scene1" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 1</button>
+              </div>
+              <textarea id="textarea-scene1" class="split-text" rows="5" readonly placeholder="Cảnh 1 sẽ tự tạo từ Master Prompt."></textarea>
+            </div>
+            <div class="split-scene">
+              <div class="split-scene-head">
+                <span class="split-scene-title">Cảnh 2 (15s)</span>
+                <span id="split-scene2-badge" class="chip">0 tiếng</span>
+                <button id="btn-copy-scene2" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 2</button>
+              </div>
+              <textarea id="textarea-scene2" class="split-text" rows="5" readonly placeholder="Cảnh 2 sẽ tự tạo từ Master Prompt."></textarea>
+            </div>
+          </details>
+
           <div class="field-group space-top">
             <label for="textarea-caption">Caption &amp; Hashtags TikTok</label>
             <textarea id="textarea-caption" rows="3" placeholder="Caption bán hàng ngắn gọn + hashtags..."></textarea>
@@ -291,6 +316,11 @@
           <div class="btn-row space-top">
             <button id="btn-send-grok" class="btn btn-primary btn-block">Đưa vào chat Grok / Muse</button>
           </div>
+          <div id="grok-split-send-bar" class="split-send-bar space-top-sm">
+            <button id="btn-send-grok-scene1" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (15s) → Grok</button>
+            <button id="btn-send-grok-scene2" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (15s) → Grok</button>
+          </div>
+          <p id="grok-split-send-note" class="muted-xs split-send-note">Chế độ 2 cảnh × 15s: gửi từng cảnh, mỗi cảnh là 1 cú máy 15 giây liên tục.</p>
           <div class="btn-row space-top-sm">
             <button id="btn-open-grok-tab" class="btn btn-ghost btn-sm">Mở tab Grok</button>
             <button id="btn-mark-video-done" class="btn btn-ghost btn-sm">Đánh dấu Video đã xong</button>

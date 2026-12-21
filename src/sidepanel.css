@@ -680,3 +680,56 @@ code { font-family: var(--mono); font-size: 0.95em; color: #ffd1da; }
 .grok-target-hint { margin: 6px 0 0; }
 .grok-target-hint.error { color: #ffb0b0; }
 .grok-target-hint.ok { color: #8fe9bb; }
+
+/* v3.2.0 — Tách 2 cảnh × 15s */
+.split-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 8px 10px;
+}
+.split-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+  list-style-position: inside;
+}
+.split-summary > span:first-child { flex: 1 1 auto; min-width: 0; }
+.split-summary .chip { flex: 0 0 auto; }
+.split-scene { margin-top: 8px; }
+.split-scene-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.split-scene-title { font-weight: 600; font-size: 12.5px; color: var(--cyan); }
+.split-scene-head .btn { margin-left: auto; }
+.split-text {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.split-send-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.split-send-bar .btn {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  padding-left: 6px;
+  padding-right: 6px;
+  line-height: 1.25;
+}
+.split-send-note { margin-top: 4px; }

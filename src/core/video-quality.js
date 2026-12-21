@@ -27,3 +27,7 @@ export const CONTINUOUS_MOTION_RULE =
   "Maintain subtle, natural motion all the way to the very last frame — never freeze or hold a static still frame while the voiceover is still finishing.";
 
 export const V314_STABILITY_RULES = [SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE];
+
+// v3.2.0: split 2 × 15s mode — each part is one continuous shot.
+export const SINGLE_SHOT_RULE =
+  "SINGLE CONTINUOUS 15-SECOND SHOT — ONE steady camera angle only. ZERO internal scene cuts, ZERO transitions, ZERO crossfades, ZERO dissolves, ZERO ghost overlays.";

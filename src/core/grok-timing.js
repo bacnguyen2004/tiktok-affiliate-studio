@@ -119,6 +119,8 @@ export function fitGrokDuration(masterPrompt, { preset = 30 } = {}) {
   const text = String(masterPrompt || "");
   const head = text.match(OBJECTIVE_RE);
   if (!head || Number(preset) === 15) return text;
+  // v3.2.0: split single-shot 15s parts are never stretched to 30s.
+  if (text.includes("SINGLE CONTINUOUS 15-SECOND SHOT")) return text;
   const current = Number(head[2]);
   if (!(current > 15 && current < 30)) return text;
   const speech = readQuoted(text).join(" ");
@@ -140,3 +142,6 @@ export function fitGrokDuration(masterPrompt, { preset = 30 } = {}) {
 function readQuoted(text) {
   return Array.from(String(text || "").matchAll(/^[ \t]*(?:Vietnamese )?(?:dialogue|voiceover)[ \t]*:[ \t]*(?:\r?\n[ \t]*){0,2}["“]([^\r\n]*)["”]/gim), (m) => m[1]);
 }
+
+/** Alias used by the Grok send path and tests. */
+export const enforceGrokDuration = fitGrokDuration;

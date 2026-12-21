@@ -19,6 +19,8 @@ import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
 import { fitGrokDuration } from "../core/grok-timing.js";
+import { isSingleShotPrompt } from "../core/split-scenes.js";
+import { SINGLE_SHOT_RULE } from "../core/video-quality.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 
 const characterPhotos = extractCharacterPhotos;
@@ -54,7 +56,9 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
           importedVideo: project.prompts?.videos?.[0] || null,
         });
       })());
-    const masterPrompt = msg.masterPrompt || draft.masterPrompt || draft || "";
+    // v3.2.0: split mode sends one 15s part (Cảnh 1 / Cảnh 2) through promptOverride.
+    const override = typeof msg.promptOverride === "string" ? msg.promptOverride.trim() : "";
+    const masterPrompt = override || msg.masterPrompt || draft.masterPrompt || draft || "";
     let promptText = typeof masterPrompt === "string" ? masterPrompt : String(masterPrompt);
     const risk = narrationRisk(readTimelineSpeech(promptText).join(" "), project.product);
     if (risk) return { ok: false, error: risk, blockedNarration: true };
@@ -100,10 +104,12 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     const characterDataUrls = faceless ? [] : fromPanel.length ? fromPanel : storedCharacterUrls;
     // v3.1.3: repair faceless wording for ChatGPT Web drafts too when a character photo is attached.
     if (characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
+    const singleShot = msg.singleShot === true || isSingleShotPrompt(promptText);
     promptText = applyVideoQualityRules(promptText);
+    if (singleShot && !isSingleShotPrompt(promptText)) promptText = promptText.replace(/\s+$/, "") + "\n" + SINGLE_SHOT_RULE;
     // v3.1.5: a 30s-preset prompt shrunk to 16–29s is stretched back to 30s when Grok needs >= 25s to read it.
     {
-      const preset = Number(pack?.requestedDuration ?? msg.duration ?? 30) === 15 ? 15 : 30;
+      const preset = singleShot || Number(pack?.requestedDuration ?? msg.duration ?? 30) === 15 ? 15 : 30;
       const fitted = fitGrokDuration(promptText, { preset });
       if (fitted !== promptText) {
         log(`[grok] duration fit for ${project.productId}: stretched to 30s for Grok speaking pace`);

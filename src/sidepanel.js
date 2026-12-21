@@ -7,7 +7,7 @@ import { sendBg, switchTab } from "./panel/state.js";
 import { initProjectsPanel, refreshProjects, checkPendingCaptcha } from "./panel/projects.js";
 import { initImagesPanel, refreshCharacters } from "./panel/images.js";
 import { initPromptPanel } from "./panel/prompt.js";
-import { initVideoPanel } from "./panel/video.js";
+import { initVideoPanel, initSplitSceneSendButtons } from "./panel/video.js";
 import { initTelegramPanel, refreshTelegramState } from "./panel/telegram.js";
 import { initSettingsPanel, loadSettings, refreshLogs } from "./panel/settings.js";
 
@@ -32,6 +32,7 @@ async function boot() {
   initImagesPanel();
   initPromptPanel();
   initVideoPanel();
+  initSplitSceneSendButtons();
   initTelegramPanel();
   initSettingsPanel();
 

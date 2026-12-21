@@ -59,6 +59,9 @@ export async function loadSettings() {
   if (gptUrlEl) gptUrlEl.value = state.settings.chatgptProjectUrl;
   syncGrokTargetFields();
   if (durEl) durEl.value = String(state.settings.videoDuration);
+  if (durEl && state.settings.videoDuration !== 15) {
+    try { chrome.storage?.local?.get(["splitScenesMode"], (st) => { if (st?.splitScenesMode && durEl.value === "30") durEl.value = "30-split"; }); } catch { /* ignore */ }
+  }
   if (fmtEl) fmtEl.value = state.settings.videoStyle;
   if (priceEl) priceEl.value = state.settings.priceMode;
   if (envEl) envEl.value = state.settings.environment;
@@ -108,7 +111,7 @@ export function initSettingsPanel() {
       sendImagesApi: !!$("chk-send-images-api")?.checked,
       chatgptProjectUrl: $("input-chatgpt-url")?.value?.trim() || "https://chatgpt.com/",
       grokTargetUrl: grokUrlCheck.url,
-      videoDuration: Number($("select-duration")?.value || 30),
+      videoDuration: $("select-duration")?.value === "15" ? 15 : 30,
       videoStyle: $("select-format")?.value || "auto",
       priceMode: $("select-price-mode")?.value || "auto",
       environment: $("input-environment")?.value?.trim() || "",
