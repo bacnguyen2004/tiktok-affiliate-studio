@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.5 — Sửa video bị rút ngắn làm Grok đọc không kịp lời mời giỏ (2026-12-21)
+
+- **Nguyên nhân**: với lựa chọn 30 giây, thời lượng video được tính bằng số từ ÷ 4,1 (ví dụ 106 từ → 26 giây). Grok thực tế đọc tiếng Việt chỉ khoảng 3,6–3,7 tiếng/giây, và mã model, số, đơn vị được đọc thành nhiều tiếng (GD-ST20 ≈ 6, 1500W ≈ 5, 2,5 ≈ 3). Vì vậy kịch bản ~114 tiếng cần hơn 30 giây nhưng bị ép vào 26 giây, Grok bị cắt giữa câu và mất lời mời giỏ.
+- **Khi gửi Grok** (`src/core/grok-timing.js`, gọi trong `src/background/grok.js`): nếu prompt đang ghi 16–29 giây và ước lượng thời gian Grok cần đọc (tiếng đọc thực tế ÷ 3,6 + khoảng nghỉ + 2 giây cuối) từ 25 giây trở lên, prompt được đưa về **30 giây** và mọi mốc thời gian cảnh được giãn theo tỷ lệ. Lời thoại giữ nguyên. Kịch bản ngắn (ước lượng dưới 25 giây) và lựa chọn 15 giây giữ nguyên thời lượng. Prompt lưu trong panel không đổi, nên các kiểm thử thời lượng linh hoạt vẫn giữ nguyên.
+- **Đếm tiếng đọc thực tế**: `spokenSyllables()` đọc số thành chữ, thêm "phẩy" cho số thập phân, đọc đơn vị (W, ml, lít…) và đánh vần mã model có chữ và số hoặc có gạch nối.
+- **Hướng dẫn người viết**: thêm ghi chú nhịp đọc của Grok vào hướng dẫn viết (API, ChatGPT Web, thủ công): video 30 giây khoảng 90–105 tiếng đọc thực tế để đọc xong lời mời giỏ khoảng giây 27–28; video 15 giây khoảng 45–52 tiếng để xong khoảng giây 13–14. Không đọc mã model chữ-số như GD-ST20, XJ-900 nếu không thật sự cần; gọi tự nhiên là "chiếc ấm này", "bộ cốc này".
+- **Kiểm thử**: mở rộng `scripts/test-character-and-video-quality.mjs` với đúng kịch bản ấm GD-ST20 của người dùng.
+
 ## 3.1.4 — Chống các lỗi hình Grok: nhép miệng lệch, bóng mờ chuyển cảnh, đổi bối cảnh/sản phẩm, ngón tay méo, đứng hình (2026-12-21)
 
 - **Cảnh quay**: luật nhiều cảnh đổi từ "4 to 7" sang **3–4 cảnh sạch** trong cùng phòng, ánh sáng, mặt/trang phục người dẫn và đúng mẫu sản phẩm; chỉ dùng **cắt tức thì**, không crossfade, dissolve, fade, bóng mờ hay chồng hình. Prompt cũ lưu từ v3.1.3 được tự nâng cấp câu này khi gửi Grok.

@@ -179,4 +179,56 @@ import {
   ok(/<option value="30">30 giây<\/option>/.test(html), "30s option kept");
 }
 
+// ---- v3.1.5 Grok speaking pace & duration fit ----
+import { spokenSyllables, grokSpeechSeconds, fitGrokDuration } from "../src/core/grok-timing.js";
+import { grokPaceGuide, writerInstructions } from "../src/core/sales-voice.js";
+{
+  const Q = (s) => '"' + s + '"';
+  assert.equal(spokenSyllables("GD-ST20"), 6);
+  assert.equal(spokenSyllables("1500W"), 5);
+  assert.equal(spokenSyllables("2,5"), 3);
+  ok(spokenSyllables("350ml") >= 6, "ml expanded");
+  assert.equal(spokenSyllables("chiếc ấm này"), 3);
+  checks += 5;
+
+  const kettleLines = [
+    "Các bác khoan lướt nhé, nhà nào hay cần nước nóng để pha trà, cà phê hay nấu mì thì xem em này đã.",
+    "Nguyên chiếc ấm GD-ST20 dung tích 2,5 lít, một lần đun đủ dùng cho cả nhà hoặc góc làm việc,",
+    "mà công suất 1500W nên lên nước khá nhanh, đỡ phải chờ lâu.",
+    "Ấm có đèn báo hoạt động nhìn rất dễ, với lại thiết kế đế điện rời nên đặt gọn, dùng hằng ngày ở gia đình, văn phòng hay phòng trọ đều tiện.",
+    "Cho nên là các bác bấm ngay vào giỏ hàng góc trái giúp em nha.",
+  ];
+  const kettleText = kettleLines.join(" ");
+  ok(spokenSyllables(kettleText) >= 112, "kettle script ~114 spoken syllables, got " + spokenSyllables(kettleText));
+  ok(grokSpeechSeconds(kettleText) >= 30, "Grok needs >= 30s incl. buffer, got " + grokSpeechSeconds(kettleText));
+
+  const beats = [["0–5.9", "Opening", "Dialogue"], ["5.9–11.3", "Product detail 1", "Dialogue"], ["11.3–14.5", "Product detail 2", "Voiceover"],
+    ["14.5–22.3", "Product detail 3", "Voiceover"], ["22.3–26", "Closing", "Dialogue"]];
+  const kettlePrompt = ["VIDEO OBJECTIVE", "",
+    "Create a complete 26-second vertical 9:16 Vietnamese TikTok Shop affiliate video in a single generation. Show the kettle.", "",
+    "VIDEO STORY", "",
+    ...beats.flatMap(([range, beat, label], i) => [range + " seconds — " + beat, "", label + ":", "", Q(kettleLines[i]), ""]),
+    "CAMERA AND VISUAL STYLE", "", "Choose natural framing."].join("\n");
+  const fitted = fitGrokDuration(kettlePrompt, { preset: 30 });
+  ok(fitted.includes("Create a complete 30-second vertical 9:16"), "kettle prompt stretched to 30s, not 26s");
+  ok(!fitted.includes("26-second") && fitted.includes("\n25.7–30 seconds — Closing"), "closing CTA gets 25.7–30s");
+  ok(fitted.includes("\n0–6.8 seconds — Opening"), "timestamps rescaled proportionally");
+  assert.deepEqual(readTimelineSpeech(fitted), kettleLines, "fit keeps speech");
+  assert.equal(fitGrokDuration(fitted, { preset: 30 }), fitted, "fit idempotent");
+  assert.equal(fitGrokDuration(kettlePrompt, { preset: 15 }), kettlePrompt, "15s preset untouched");
+  checks += 3;
+
+  const shortPrompt = "VIDEO OBJECTIVE\n\nCreate a complete 19-second vertical 9:16 Vietnamese TikTok Shop affiliate video.\n\nVIDEO STORY\n\n0–19 seconds — Opening\n\nVoiceover:\n\n" + Q("Ấm này nhỏ gọn, để góc bếp rất tiện nha.");
+  assert.equal(fitGrokDuration(shortPrompt, { preset: 30 }), shortPrompt, "short script not stretched");
+  checks += 1;
+  ok(read("src/background/grok.js").includes("fitGrokDuration(promptText, { preset })"), "Grok send applies duration fit");
+
+  for (const d of [15, 30]) {
+    const guide = writerInstructions(d);
+    ok(guide.includes(grokPaceGuide(d)), "writer instructions include Grok pace guide");
+    ok(/Không đọc mã model chữ-số/.test(guide), "avoid reading model codes");
+  }
+  ok(/90–105 tiếng/.test(grokPaceGuide(30)) && /45–52 tiếng/.test(grokPaceGuide(15)), "Grok-safe length targets");
+}
+
 console.log("Character photos, presenter prompts, Grok repair and video-quality rules OK:", checks, "checks");

@@ -18,6 +18,7 @@ import { waitForGrokVideoReady, waitIfGrokBusy } from "../core/grok-wait.js";
 import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
+import { fitGrokDuration } from "../core/grok-timing.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 
 const characterPhotos = extractCharacterPhotos;
@@ -100,6 +101,15 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     // v3.1.3: repair faceless wording for ChatGPT Web drafts too when a character photo is attached.
     if (characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
     promptText = applyVideoQualityRules(promptText);
+    // v3.1.5: a 30s-preset prompt shrunk to 16–29s is stretched back to 30s when Grok needs >= 25s to read it.
+    {
+      const preset = Number(pack?.requestedDuration ?? msg.duration ?? 30) === 15 ? 15 : 30;
+      const fitted = fitGrokDuration(promptText, { preset });
+      if (fitted !== promptText) {
+        log(`[grok] duration fit for ${project.productId}: stretched to 30s for Grok speaking pace`);
+        promptText = fitted;
+      }
+    }
     const attachCharacter = characterDataUrls.length > 0 || grokAttachCharacter({
       format: characterDataUrls.length ? "hybrid" : chatPack.format,
       usesPresenter: chatPack.usesPresenter,

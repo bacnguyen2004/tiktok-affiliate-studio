@@ -9,7 +9,7 @@ const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // 1. Validate manifest.json
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
-assert.equal(manifest.version, "3.1.4", "version must be 3.1.4");
+assert.equal(manifest.version, "3.1.5", "version must be 3.1.5");
 assert.equal(manifest.background?.type, "module", "service worker must be ES module");
 assert.ok(existsSync(path.join(root, manifest.background.service_worker)), "service worker exists");
 assert.ok(existsSync(path.join(root, manifest.side_panel.default_path)), "sidepanel html exists");

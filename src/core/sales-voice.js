@@ -63,6 +63,7 @@ export function voiceWritingGuide(duration) {
     ? `Ưu tiên ${min}–${max} tiếng tính theo khoảng trắng, gồm cả lời mời giỏ. Chỉ thêm ý nếu còn chi tiết mới có căn cứ.`
     : FLEXIBLE_GUIDE,
     "Viết xong lời rồi mới chia cảnh. Giữ mạch nói khi chuyển hình. Không xuất phần tự kiểm.",
+    grokPaceGuide(duration),
   ].join("\n");
 }
 
@@ -567,4 +568,12 @@ export function replaceTimelineSpeech(prompt, lines) {
     const line = lines[index++].replace(/\s+/g, " ").replace(/^"+|"+$/g, "").trim();
     return `${prefix}"${line}"`;
   });
+}
+
+// v3.1.5: Grok đọc tiếng Việt khoảng 3,6 tiếng/giây, chậm hơn ước lượng cũ, nên lời quá dài bị cắt mất câu chốt giỏ.
+export function grokPaceGuide(duration) {
+  const length = Number(duration) === 15
+    ? "Với video 15 giây, viết khoảng 45–52 tiếng đọc thực tế (tính cả mã, số đọc thành chữ) để Grok đọc xong lời mời giỏ khoảng giây 13–14."
+    : "Với video 30 giây, viết khoảng 90–105 tiếng đọc thực tế (tính cả mã, số đọc thành chữ) để Grok đọc xong lời mời giỏ khoảng giây 27–28 và còn khoảng 2 giây cuối.";
+  return "Nhịp đọc của Grok: " + length + " Không đọc mã model chữ-số (như GD-ST20, XJ-900) trong lời thoại nếu không thật sự cần; gọi tự nhiên là «chiếc ấm này», «bộ cốc này» để tiết kiệm thời gian và tránh Grok tự in chữ lên sản phẩm.";
 }
