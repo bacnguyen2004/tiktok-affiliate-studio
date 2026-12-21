@@ -105,6 +105,8 @@ async function applyKnownBundledPrompts() {
   }
 }
 
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   log(`installed ${VERSION}`);

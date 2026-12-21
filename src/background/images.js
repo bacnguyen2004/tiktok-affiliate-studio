@@ -2,7 +2,7 @@
  * Image fetching, shrinking, packing for Grok / ChatGPT Web, and pack downloads.
  */
 
-import { uniqueImageUrls } from "../core/image-filter.js";
+import { uniqueImageUrls } from "../core/gpt-web.js";
 import { sleep } from "./tabs.js";
 
 const DOWNLOAD_ROOT = "TikTok Products";

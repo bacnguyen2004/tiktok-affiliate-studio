@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.1 — Làm lại giao diện Side Panel gọn, hiện đại (2026-12-21)
+
+- **Thanh điều hướng thống nhất**: gộp thanh 4 bước và 2 nút Telegram / Cài đặt (trước nằm dạng pill nhỏ trên header, dễ bị xuống dòng thành "Cài / đặt") thành một thanh tab 6 mục: Sản phẩm, Ảnh, Prompt, Video, Telegram, Cài đặt — giống bố cục quen thuộc của bản 2.7.x. Các bước đã xong hiện dấu ✓ xanh; tab đang mở được tô hồng TikTok.
+- **Header**: thêm logo, tên gọn "Affiliate Studio", phụ đề một dòng và pill phiên bản; bỏ tình trạng phụ đề bị ngắt dòng ở panel hẹp.
+- **Card & tiêu đề**: tiêu đề card không còn bị ép xuống dòng (ví dụ "Master Prompt V7", "Cấu hình Telegram Bot"); hàng nút công cụ tự xuống dòng và canh phải. Ô chọn dự án chuyển xuống một hàng riêng, rộng hết card, kèm nút Xóa ở góc.
+- **Điều khiển**: select có mũi tên riêng theo theme tối, checkbox kiểu mới, ô chọn file, focus ring, thanh cuộn mảnh; nút chính chuyển sang màu hồng TikTok đồng bộ với bản trước v3.
+- **Tab Ảnh / Video**: trạng thái trống của lưới ảnh và dải ảnh gửi Grok hiển thị thành khung trống căn giữa thay vì chữ lệch một cột.
+- **Telegram**: các toggle hiển thị dạng ô chọn đều nhau; trạng thái hàng đợi được dịch sang tiếng Việt (Chờ xử lý, Sẵn sàng, Cần Captcha…).
+- **Cài đặt**: ô chọn Model OpenAI rộng hết hàng để không bị cắt chữ.
+- **Khác**: thêm favicon (hết lỗi 404 favicon.ico); giữ nguyên toàn bộ 128 ID và binding.
+- **Kiểm thử Windows**: scripts/run-all-tests.mjs và scripts/test-ui-integrity.mjs dùng fileURLToPath thay cho new URL(...).pathname, chạy được trên cả Windows lẫn Linux.
+
 ## 3.1.0 — Giọng @linatran121 bản an toàn TikTok Shop làm mặc định (2026-12-21)
 
 - **Xưng hô**: người nói xưng «em», gọi người xem «các bác»; «anh em» cho dụng cụ, đồ nghề, đồ ô tô/xe máy, phụ kiện công nghệ; «các anh» cho đồ nam. Người dùng vẫn ghi đè được bằng ô style.

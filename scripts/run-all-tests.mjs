@@ -1,7 +1,7 @@
-import { fileURLToPath } from "node:url";
 import { readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const scriptsDir = path.resolve(fileURLToPath(new URL(".", import.meta.url)));
 const tests = readdirSync(scriptsDir)

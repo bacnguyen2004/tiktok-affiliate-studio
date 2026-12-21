@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TikTok Affiliate Studio v3.0</title>
+  <title>TikTok Affiliate Studio v3.1</title>
+  <link rel="icon" href="../icons/48.png" />
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
@@ -11,24 +12,17 @@
     <!-- Header -->
     <header class="studio-header">
       <div class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <div>
-          <h1 class="brand-title">TikTok Affiliate Studio</h1>
-          <div class="brand-sub">v<span id="app-version">3.0.0</span> · Luồng 4 bước chuẩn V7</div>
+        <span class="brand-mark" aria-hidden="true"><img src="../icons/48.png" alt="" /></span>
+        <div class="brand-text">
+          <h1 class="brand-title">Affiliate Studio</h1>
+          <div class="brand-sub">TikTok Shop → Ảnh → Prompt V7 → Video</div>
         </div>
       </div>
-      <div class="header-actions">
-        <button id="btn-tab-telegram" class="icon-pill" data-tab="telegram" title="Hàng đợi Telegram">
-          Telegram <span id="badge-tg-count" class="pill-count hidden">0</span>
-        </button>
-        <button id="btn-tab-settings" class="icon-pill" data-tab="settings" title="Cài đặt & Nhật ký">
-          Cài đặt
-        </button>
-      </div>
+      <span class="version-pill">v<span id="app-version">3.1.1</span></span>
     </header>
 
-    <!-- Guided 4-Step Stepper -->
-    <nav class="stepper" aria-label="Quy trình 4 bước">
+    <!-- Navigation: 4-step workflow + Telegram + Settings -->
+    <nav class="stepper tabbar" aria-label="Điều hướng">
       <button id="step-product" class="step-btn active" data-tab="product">
         <span class="step-num" id="step-num-product">1</span>
         <span class="step-label">Sản phẩm</span>
@@ -43,7 +37,17 @@
       </button>
       <button id="step-video" class="step-btn" data-tab="video">
         <span class="step-num" id="step-num-video">4</span>
-        <span class="step-label">Grok Video</span>
+        <span class="step-label">Video</span>
+      </button>
+      <span class="tab-sep" aria-hidden="true"></span>
+      <button id="btn-tab-telegram" class="step-btn tab-extra" data-tab="telegram" title="Hàng đợi Telegram">
+        <span class="step-num step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M21 4 3 11l6 2.5L11 20l3-4 5 3.5z"/></svg></span>
+        <span class="step-label">Telegram</span>
+        <span id="badge-tg-count" class="pill-count hidden">0</span>
+      </button>
+      <button id="btn-tab-settings" class="step-btn tab-extra" data-tab="settings" title="Cài đặt & Nhật ký">
+        <span class="step-num step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+        <span class="step-label">Cài đặt</span>
       </button>
     </nav>
 

@@ -6,6 +6,18 @@
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg } from "./state.js";
 
+const QUEUE_STATUS_LABELS = {
+  pending: "Chờ xử lý",
+  fetching: "Đang lấy SP",
+  producing: "Đang tạo",
+  captcha: "Cần Captcha",
+  review: "Cần duyệt",
+  ready: "Sẵn sàng",
+  partial: "Một phần",
+  failed: "Lỗi",
+  done: "Đã xong",
+};
+
 export async function refreshTelegramState() {
   const res = await sendBg({ type: "TELEGRAM_STATE" });
   if (!res || res.error) return;
@@ -84,7 +96,7 @@ function renderTelegramPanel() {
       return `<div class="queue-row" data-id="${esc(item.id)}">
         <div class="queue-row-top">
           <div class="queue-row-title">${esc(item.title || item.url)}</div>
-          <span class="chip ${tone}">${esc(item.status)}</span>
+          <span class="chip ${tone}">${esc(QUEUE_STATUS_LABELS[item.status] || item.status)}</span>
         </div>
         <div class="muted-xs">${esc(item.note || item.url)}</div>
         <div class="btn-row">

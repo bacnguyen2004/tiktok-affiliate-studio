@@ -3,7 +3,7 @@
  */
 
 import { grokFreshChatUrl, videoChatKind } from "../core/grok-chat.js";
-import { chatgptProjectUrl } from "../core/chatgpt-manual.js";
+import { chatgptProjectUrl } from "../core/gpt-web.js";
 
 export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
