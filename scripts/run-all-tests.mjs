@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-const scriptsDir = path.resolve(new URL(".", import.meta.url).pathname);
+const scriptsDir = path.resolve(fileURLToPath(new URL(".", import.meta.url)));
 const tests = readdirSync(scriptsDir)
   .filter((f) => f.startsWith("test-") && f.endsWith(".mjs"))
   .sort();
