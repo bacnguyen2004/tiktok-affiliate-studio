@@ -101,6 +101,23 @@ export function grokSpeechSeconds(text) {
   return syl / GROK_SYLLABLES_PER_SECOND + pauseSeconds(text) + GROK_END_BUFFER_SECONDS;
 }
 
+// v3.7.0: GPT Director multi-shot clips — fast TikTok affiliate pace (~3.9 spoken syllables/second).
+export const DIRECTOR_CLIP_SYLLABLES_PER_SECOND = 3.9;
+export const DIRECTOR_CLIP_MIN_SECONDS = 6;
+export const DIRECTOR_CLIP_MAX_SECONDS = 12;
+export const DIRECTOR_CLIP_TAIL_SECONDS = 0.4;
+
+/**
+ * Seconds for one Grok director clip: syllables / 3.9 + a short 0.4s tail, clamped to 6–12s.
+ * ~24-31 syllables → 7-8s, ~32-40 syllables → 9-11s, so Grok stays crisp without silent tails.
+ */
+export function computeClipDurationSeconds(syllables) {
+  const n = Math.max(0, Number(syllables) || 0);
+  if (!n) return 8;
+  const raw = Math.round(n / DIRECTOR_CLIP_SYLLABLES_PER_SECOND + DIRECTOR_CLIP_TAIL_SECONDS);
+  return Math.min(DIRECTOR_CLIP_MAX_SECONDS, Math.max(DIRECTOR_CLIP_MIN_SECONDS, raw));
+}
+
 const OBJECTIVE_RE = /^([ \t]*(?:\*{1,2})?Create (?:a|one) complete )(\d+)([\s‑–-]+seconds?\s+vertical\s+9:16\b)/im;
 const RANGE_RE = /^([ \t]*(?:\*{1,2})?)(\d+(?:[.,]\d+)?)(\s*[–-]\s*)(\d+(?:[.,]\d+)?)((?:\*{1,2})?\s*seconds?\b)/gim;
 

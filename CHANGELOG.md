@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.7.0 — GPT đạo diễn nhiều góc quay: tách clip Grok và góc quay (2026-12-21)
+
+- Bước 3: bỏ hẳn ô chọn "Thời lượng" (6 chế độ) và "Định dạng cảnh". GPT tự đạo diễn là quy trình duy nhất: tự chọn thời lượng (~15–30s), 2–4 clip Grok (~7–10s mỗi clip) và 3–8 góc quay (thường 2 góc mỗi clip, 3–5s mỗi góc). Trong "Tùy chọn nâng cao" chỉ còn "Cách nói giá" và "Bối cảnh". Lựa chọn chế độ cũ đã lưu được tự chuyển về GPT đạo diễn.
+- Tách "clip Grok cần tạo" và "góc quay người xem thấy": mỗi clip trong JSON đạo diễn có mảng `shots` ({ timeRange, subject, actionVi, angleEn }). Nếu GPT bỏ trống shots thì tự tạo 2 nhịp; dự án cũ (v3.5/v3.6) cũng được bổ sung 2 góc để hiển thị.
+- Nhịp thoại nhanh kiểu TikTok Affiliate ~3,8–4,2 âm tiết/giây: số giây mỗi clip = âm tiết / 3,9 + 0,4s, giới hạn 6–12s (`computeClipDurationSeconds`). GPT được hướng dẫn: 15s → 3–4 góc, 55–65 âm tiết; 20s → 4–5 góc, 75–85; 24s → 3 clip × 8s, 5–6 góc, 85–100; 30s → 6–8 góc, 105–125.
+- Hook đánh vào nhu cầu/vấn đề (không mở bằng câu khen chung chung như "vừa xinh vừa tiện"); nhân vật chỉ chiếm ~20–30% thời lượng (hook + CTA), sản phẩm ~70–80%; một giọng nữ miền Nam (@linatran121) xuyên suốt.
+- Prompt Grok mỗi clip (~80–130 từ, ngắn gọn, tích cực) mô tả 2 góc quay kèm một cú cắt cảnh rõ ràng ("Hard cut at 4s."). Clip không có cảnh nhân vật sẽ đặt `includeCharacterPhotos: false` (chỉ gửi ảnh sản phẩm).
+- Thẻ "Lời thoại tiếng Việt": nhãn tổng kiểu "3 clip Grok · 6 góc quay · ~24s · 92 âm tiết (~3.8 âm tiết/s)"; mỗi clip hiện số giây, nhãn Nhân vật / Cận SP, 2 góc quay kèm mốc thời gian + mô tả tiếng Việt, lời thoại và số âm tiết.
+- Bước 4: nút gửi ghi rõ từng clip, ví dụ "Gửi Clip 1 (8s · 2 góc · Nhân vật) → Grok", gửi prompt 2 góc nguyên văn (`compactDirectorPrompt: true`).
+
 ## 3.6.2 — Bỏ phần tạo ảnh SP sạch ở Bước 2 (2026-12-21)
 
 - Gỡ hoàn toàn thẻ "Ảnh SP sạch gửi Grok (Tiết kiệm)" ở Bước 2 (nút "Tạo 2 ảnh SP sạch (OpenAI)", "Xóa ảnh sạch", công tắc "Ưu tiên gửi ảnh sạch", trạng thái và ảnh thu nhỏ). Bước 2 trở lại như v3.5.0: chỉ chọn ảnh sản phẩm gốc và nhân vật.

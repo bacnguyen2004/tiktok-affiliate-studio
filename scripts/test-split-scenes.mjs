@@ -127,8 +127,8 @@ const video = read("src/panel/video.js");
 ok(/promptOverride: scenePrompt/.test(video) && /singleShot: true/.test(video) && /scenePart: part/.test(video), "video panel sends promptOverride + singleShot + scenePart");
 ok(/sourceImageUrls: selectedImages/.test(video) && /characterDataUrls,/.test(video), "video panel sends product + character photos");
 const html = read("src/sidepanel.html");
-ok(html.includes('<option value="30-split">30 giây — Tách 2 cảnh × 15s (Đẹp nhất cho Grok)</option>'), "duration option 30-split present");
-ok(html.includes('<option value="30">30 giây</option>') && html.includes('<option value="15">15 giây (Ổn định nhất cho Grok)</option>'), "30 and 15 options intact");
+ok(!html.includes('id="select-duration"') && !html.includes('<option value="30-split">'), "v3.7.0: duration/scene mode selector removed (GPT Director only)");
+ok(!html.includes('<option value="30">30 giây</option>') && !html.includes('<option value="15">'), "v3.7.0: 30s/15s options removed");
 for (const id of ["split-scenes-box", "split-scenes-badge", "textarea-scene1", "textarea-scene2", "split-scene1-badge", "split-scene2-badge",
   "btn-copy-scene1", "btn-copy-scene2", "grok-split-send-bar", "btn-send-grok-scene1", "btn-send-grok-scene2"]) {
   ok(html.includes('id="' + id + '"'), "HTML has #" + id);
@@ -138,7 +138,7 @@ ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh
 const promptJs = read("src/panel/prompt.js");
 ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
 ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.6.2" && JSON.parse(read("package.json")).version === "3.6.2", "version 3.6.2 (2-scene block)");
+ok(JSON.parse(read("manifest.json")).version === "3.7.0" && JSON.parse(read("package.json")).version === "3.7.0", "version 3.7.0 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
 
@@ -224,9 +224,9 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const video = read("src/panel/video.js");
   ok(/sceneDuration: sceneSecs/.test(video) && /skipCharacterPhotos: !includeCharacterPhotos/.test(video), "video panel sends sceneDuration 10 + skipCharacterPhotos");
   const html = read("src/sidepanel.html");
-  ok(html.includes('<option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>'), "duration option 30-split3 present");
-  ok(html.indexOf('value="30-split3"') < html.indexOf('<option value="30">'), "30-split3 listed as top recommended option");
-  ok(html.includes('<option value="30-split">') && html.includes('<option value="30">30 giây</option>') && html.includes('<option value="15">'), "existing duration options intact");
+  ok(!html.includes('<option value="30-split3">') && !html.includes('id="select-duration"'), "v3.7.0: 30-split3 option and duration selector removed");
+  ok(html.includes('id="director-auto-hint"'), "v3.7.0: automatic GPT Director hint shown");
+  ok(!html.includes('id="select-format"'), "v3.7.0: scene format selector removed");
   for (const id of ["split-scenes-title", "split-scene1-title", "split-scene2-title", "split-scene3-card", "split-scene3-title", "split-scene3-badge",
     "textarea-scene3", "btn-copy-scene3", "grok-split3-send-bar", "grok-split3-send-note",
     "btn-send-grok-scene1-10s", "btn-send-grok-scene2-10s", "btn-send-grok-scene3-10s"]) {
@@ -236,7 +236,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
     "10s send buttons labelled");
   ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
   ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
-  ok(JSON.parse(read("manifest.json")).version === "3.6.2" && JSON.parse(read("package.json")).version === "3.6.2", "version 3.6.2 (3-scene block)");
+  ok(JSON.parse(read("manifest.json")).version === "3.7.0" && JSON.parse(read("package.json")).version === "3.7.0", "version 3.7.0 (3-scene block)");
 }
 
 
@@ -287,7 +287,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const pj = read("src/panel/prompt.js");
   ok(pj.includes("extractVoiceoverPreview") && pj.includes("refreshVoiceoverPreview()"), "prompt panel renders voice preview");
   ok(/\.voice-preview\b/.test(read("src/sidepanel.css")), "voice preview styled");
-  ok(JSON.parse(read("manifest.json")).version === "3.6.2", "version 3.6.2");
+  ok(JSON.parse(read("manifest.json")).version === "3.7.0", "version 3.7.0");
 }
 
 
@@ -339,9 +339,8 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(pv.blocks[0].title === "Cảnh 1 · " + a.stats.sceneDurations[0] + "s · Mở hook", "preview auto Cảnh 1 title");
 
   const html = read("src/sidepanel.html");
-  ok(html.includes('<option value="auto-split3">Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)</option>'), "auto-split3 option");
-  ok(html.indexOf('value="auto-split3"') < html.indexOf('value="30-split3"'), "auto-split3 is the top option");
-  for (const v of ["30-split3", "30-split", "30", "15"]) ok(html.includes('<option value="' + v + '"'), "existing option " + v + " kept");
+  ok(!html.includes('<option value="auto-split3">') && !html.includes('id="select-duration"'), "v3.7.0: auto-split3 option and duration selector removed");
+  for (const v of ["30-split3", "30-split", "30", "15"]) ok(!html.includes('<option value="' + v + '"'), "legacy option " + v + " removed");
   ok(/<details id="details-technical-prompt"[^>]*>/.test(html) && !/<details id="details-technical-prompt"[^>]*\sopen[\s>]/.test(html), "technical drawer collapsed by default");
   const drawerStart = html.indexOf('id="details-technical-prompt"');
   const drawerEnd = html.indexOf("</details>\n\n        <div class=\"card prompt-finish-card\"", drawerStart);
@@ -350,7 +349,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(drawerStart < html.indexOf('id="split-scenes-box"'), "per-scene prompts inside technical drawer");
   ok(html.includes("Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)"), "drawer title");
   ok(html.includes('id="details-prompt-advanced"'), "advanced options collapsed group");
-  ok(JSON.parse(read("manifest.json")).version === "3.6.2", "version 3.6.2");
+  ok(JSON.parse(read("manifest.json")).version === "3.7.0", "version 3.7.0");
 }
 
 console.log("Split scenes and voiceover preview OK: " + checks + " checks");

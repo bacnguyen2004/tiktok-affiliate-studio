@@ -175,8 +175,8 @@ import {
   for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(draft2.masterPrompt.includes(rule), "local draft gets v3.1.4 rule");
 
   const html = read("src/sidepanel.html");
-  ok(/<option value="15">15 giây \(Ổn định nhất cho Grok\)<\/option>/.test(html), "15s labelled most stable for Grok");
-  ok(/<option value="30">30 giây<\/option>/.test(html), "30s option kept");
+  ok(!/<option value="15">/.test(html) && !/id="select-duration"/.test(html), "v3.7.0: duration selector removed (GPT Director picks duration)");
+  ok(!/<option value="30">30 giây<\/option>/.test(html), "v3.7.0: 30s option removed");
 }
 
 // ---- v3.1.5 Grok speaking pace & duration fit ----

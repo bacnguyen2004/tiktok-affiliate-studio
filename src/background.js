@@ -567,7 +567,10 @@ async function generatePackLocked(msg) {
   const project = await getProject(msg.productId);
   if (!project?.product) return { ok: false, error: "Chưa có sản phẩm trong dự án." };
   const product = { ...project.product, productId: project.productId };
-  if (msg.durationMode === "gpt-director" || msg.directorMode === true) {
+  // v3.7.0: GPT Director (multi-shot clips) is the only Step 3 API workflow; any legacy duration
+  // mode (15, 30, 30-split, 30-split3, auto-split3) sent by older panels is normalized to it.
+  const directorAlways = true;
+  if (directorAlways || msg.durationMode === "gpt-director" || msg.directorMode === true) {
     return generateDirectorPack(msg, apiKey, project, product);
   }
   if (msg.priceMode === "exact_price" && !msg.usePagePrice && product.skus?.length > 1 && (msg.skuIndex === "" || msg.skuIndex == null)) {

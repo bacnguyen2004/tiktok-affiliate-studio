@@ -7,7 +7,7 @@ import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateCha
 import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
-import { buildCompactScenesFromMasterPrompt } from "../core/director-scenes.js";
+import { buildCompactScenesFromMasterPrompt, withClipShots, directorPlanStats } from "../core/director-scenes.js";
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -92,7 +92,7 @@ export function initVideoPanel() {
         caption: $("textarea-caption")?.value?.trim() || "",
         sourceImageUrls: selectedImages,
         characterDataUrls,
-        format: $("select-format")?.value || "auto",
+        format: state.settings.videoStyle || "auto",
         manual: true,
       });
 
@@ -177,7 +177,7 @@ async function sendSplitSceneToGrok(part, btnId) {
       caption: $("textarea-caption")?.value?.trim() || "",
       sourceImageUrls: selectedImages,
       characterDataUrls,
-      format: $("select-format")?.value || "auto",
+      format: state.settings.videoStyle || "auto",
       manual: true,
     });
     if (!res?.ok) {
@@ -212,7 +212,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
     setBanner("Chưa có Master Prompt V7. Hãy tạo hoặc dán prompt ở Bước 3 trước.", "warning");
     return;
   }
-  const auto = $("select-duration")?.value === "auto-split3";
+  const auto = false; // v3.7.0: legacy 3-scene bars are hidden; kept for compatibility
   const split = splitPromptIntoThreeScenes(masterPrompt, { autoDuration: auto });
   const meta = split.sceneMeta?.[part - 1] || { includeCharacterPhotos: part !== 2 };
   const scenePrompt = split.scenes?.[part - 1] || "";
@@ -243,7 +243,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
       caption: $("textarea-caption")?.value?.trim() || "",
       sourceImageUrls: selectedImages,
       characterDataUrls,
-      format: $("select-format")?.value || "auto",
+      format: state.settings.videoStyle || "auto",
       manual: true,
     });
     if (!res?.ok) {
@@ -262,7 +262,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
 
 // v3.4.0: label the 3-scene send buttons with each scene's seconds (auto mode computes them).
 export function refreshTenSecondSendLabels() {
-  const auto = $("select-duration")?.value === "auto-split3";
+  const auto = false; // v3.7.0: legacy 3-scene bars are hidden; kept for compatibility
   const masterPrompt = currentMasterPromptText();
   const split = masterPrompt ? splitPromptIntoThreeScenes(masterPrompt, { autoDuration: auto }) : null;
   const d = split?.ok ? (split.stats.sceneDurations || [10, 10, 10]) : [10, 10, 10];
@@ -288,14 +288,15 @@ export function initSplitSceneSendButtons() {
 }
 
 // v3.5.0: GPT Director — dynamic N send buttons (2–4 scenes) with compact positive prompts.
+// v3.7.0: GPT Director is the only Step 3/4 workflow (legacy mode selector removed).
 function directorModeOn() {
-  return $("select-duration")?.value === "gpt-director";
+  return true;
 }
 
 function directorPlanForVideo() {
   const p = state.currentProject;
   const saved = Array.isArray(p?.directorScenes) ? p.directorScenes.filter((sc) => sc && sc.grokPrompt) : [];
-  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") return { ok: true, scenes: saved, source: "gpt" };
+  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") return { ok: true, scenes: withClipShots(saved), source: "gpt" };
   const masterPrompt = currentMasterPromptText();
   if (!masterPrompt) return { ok: false, scenes: [] };
   const hasCharacter = !p?.characterDisabled && extractCharacterPhotos(activeCharacter()).length > 0;
@@ -317,7 +318,7 @@ export function refreshDirectorSendBar() {
   if (!plan.ok || !plan.scenes.length) {
     const empty = document.createElement("p");
     empty.className = "muted-xs";
-    empty.textContent = "Chưa có cảnh đạo diễn. Tạo Prompt ở Bước 3 với chế độ GPT tự đạo diễn.";
+    empty.textContent = "Chưa có clip đạo diễn. Tạo Prompt ở Bước 3 để GPT tự đạo diễn.";
     bar.appendChild(empty);
     return;
   }
@@ -326,15 +327,18 @@ export function refreshDirectorSendBar() {
     btn.type = "button";
     btn.className = "btn btn-secondary btn-sm director-send-btn";
     btn.dataset.scene = String(sc.index);
-    const tag = sc.label || (sc.role === "closeup" ? "Cận SP" : "Nhân vật");
-    btn.textContent = "Gửi Cảnh " + sc.index + " (" + sc.durationSec + "s · " + tag + ") → Grok";
+    const shots = Array.isArray(sc.shots) && sc.shots.length ? sc.shots.length : 1;
+    const who = sc.includeCharacterPhotos ? "Nhân vật" : "chỉ ảnh SP";
+    btn.textContent = "Gửi Clip " + sc.index + " (" + sc.durationSec + "s · " + shots + " góc · " + who + ") → Grok";
+    btn.title = (sc.shots || []).map((sh) => (sh.timeLabel || sh.timeRange) + ": " + sh.actionVi).join(" → ");
     btn.addEventListener("click", () => sendDirectorSceneToGrok(sc.index, btn));
     bar.appendChild(btn);
   }
   if (note) {
+    const st = directorPlanStats(plan.scenes);
     const secs = plan.scenes.map((sc) => sc.durationSec + "s");
-    note.textContent = "Chế độ GPT tự đạo diễn: " + plan.scenes.length + " cảnh, mỗi cảnh là 1 prompt ngắn gửi riêng. Tổng ~"
-      + plan.scenes.reduce((a, sc) => a + sc.durationSec, 0) + "s (" + secs.join(" + ") + "). Cảnh cận SP chỉ gửi ảnh sản phẩm.";
+    note.textContent = "GPT tự đạo diễn: " + st.clipCount + " clip Grok · " + st.totalShots + " góc quay, mỗi clip là 1 prompt ngắn (2 góc quay, 1 cú cắt cảnh) gửi riêng. Tổng ~"
+      + st.totalDurationSec + "s (" + secs.join(" + ") + "). Clip chỉ có sản phẩm không gửi ảnh nhân vật.";
   }
 }
 
@@ -352,13 +356,13 @@ async function sendDirectorSceneToGrok(index, btn) {
   const plan = directorPlanForVideo();
   const scene = plan.scenes.find((sc) => sc.index === index);
   if (!scene?.grokPrompt) {
-    setBanner("Chưa có prompt đạo diễn cho Cảnh " + index + ".", "warning");
+    setBanner("Chưa có prompt đạo diễn cho Clip " + index + ".", "warning");
     return;
   }
   const includeCharacterPhotos = scene.includeCharacterPhotos === true;
   const characterDataUrls = includeCharacterPhotos ? extractCharacterPhotos(activeCharacter()) : [];
   if (btn) btn.disabled = true;
-  setBanner("Đang gửi Cảnh " + index + " (" + scene.durationSec + "s, prompt ngắn) sang Grok với " + selectedImages.length + " ảnh SP"
+  setBanner("Đang gửi Clip " + index + " (" + scene.durationSec + "s, prompt ngắn) sang Grok với " + selectedImages.length + " ảnh SP"
     + (characterDataUrls.length ? " + " + characterDataUrls.length + " ảnh NV" : includeCharacterPhotos ? "" : " (không gửi ảnh nhân vật)") + "...", "info");
   try {
     const res = await sendBg({
@@ -378,18 +382,18 @@ async function sendDirectorSceneToGrok(index, btn) {
       caption: $("textarea-caption")?.value?.trim() || "",
       sourceImageUrls: selectedImages,
       characterDataUrls,
-      format: $("select-format")?.value || "auto",
+      format: state.settings.videoStyle || "auto",
       manual: true,
     });
     if (!res?.ok) {
-      setBanner(res?.error || "Không gửi được Cảnh " + index + " sang Grok.", "error");
-      showGrokResult("Không thể gửi Cảnh " + index, res?.error || "Lỗi không xác định.", "error");
+      setBanner(res?.error || "Không gửi được Clip " + index + " sang Grok.", "error");
+      showGrokResult("Không thể gửi Clip " + index, res?.error || "Lỗi không xác định.", "error");
       return;
     }
     const sent = !!res.fill?.sent;
     const tone = sent ? "success" : (res.warning || res.fill?.error ? "warning" : "info");
     setBanner(res.message || "Đã xử lý Cảnh " + index + ".", tone);
-    showGrokResult(sent ? "Đã gửi Cảnh " + index + " (" + scene.durationSec + "s) vào Grok / Muse" : "Cần kiểm tra Cảnh " + index + " trên tab Grok", res.message || "", tone);
+    showGrokResult(sent ? "Đã gửi Clip " + index + " (" + scene.durationSec + "s) vào Grok / Muse" : "Cần kiểm tra Clip " + index + " trên tab Grok", res.message || "", tone);
   } finally {
     if (btn) btn.disabled = false;
   }
