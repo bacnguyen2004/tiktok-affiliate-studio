@@ -2,7 +2,7 @@
  * Tab management helpers for TikTok, ChatGPT, and Grok / Muse.
  */
 
-import { grokFreshChatUrl, videoChatKind } from "../core/grok-chat.js";
+import { grokFreshChatUrl, videoChatKind, isCustomGrokTarget, pickGrokTabForTarget } from "../core/grok-chat.js";
 import { chatgptProjectUrl } from "../core/gpt-web.js";
 
 export function sleep(ms) {
@@ -87,7 +87,12 @@ export async function openCleanGrokTab(savedTarget, tabs) {
   const kind = videoChatKind(savedTarget);
   const fresh = grokFreshChatUrl(savedTarget)
     || (kind === "muse" ? "https://muse.ai/thread/new" : "https://grok.com/");
-  const existing = tabs.find((tab) => tab?.id && !tab.active) || tabs.find((tab) => tab?.id);
+  // v3.1.2: a custom Grok Project / bot link only reuses a tab on that same project/bot.
+  // Unrelated /imagine or other-project tabs are left alone; otherwise open the exact target.
+  const custom = isCustomGrokTarget(savedTarget);
+  const existing = custom
+    ? pickGrokTabForTarget(tabs, savedTarget)
+    : (tabs.find((tab) => tab?.id && !tab.active) || tabs.find((tab) => tab?.id));
   if (existing?.id) {
     const cur = String(existing.url || "");
     let onConvo = false;

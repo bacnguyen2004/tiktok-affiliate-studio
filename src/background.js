@@ -37,7 +37,7 @@ import {
   safeApiError as safePackError,
 } from "./core/content-engine.js";
 
-import { buildGrokChatText, grokAttachCharacter, grokChatUrl, grokFreshChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns } from "./core/grok-chat.js";
+import { buildGrokChatText, grokAttachCharacter, grokChatUrl, grokFreshChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns, readStoredGrokTarget } from "./core/grok-chat.js";
 import { BEST_IMAGE_MODEL, PRODUCT_ANGLE_VIEWS, editProductAngles, editProductStill, fetchImageBlobs, IMAGE_MODEL_FALLBACKS } from "./core/gpt-image.js";
 import { fillGrokComposer } from "./content/grok-fill.js";
 import { grokWaitFailure, waitForGrokVideoReady, waitIfGrokBusy } from "./core/grok-wait.js";
@@ -104,8 +104,6 @@ async function applyKnownBundledPrompts() {
     await applyBundledPrompt(project);
   }
 }
-
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -772,9 +770,10 @@ async function produceOnWeb(project, panel = null) {
       throw new Error("Đã có prompt. Kiểm tra tab Video và Grok trước khi gửi lại.");
     }
     const settings = await chrome.storage.local.get([
-      "chatgptProjectUrl", "grokTargetUrl", "videoDuration", "videoStyle", "voiceStyle", "voiceSamples", "gptWebSystemPrompt", "environment", "outfit",
+      "chatgptProjectUrl", "grokTargetUrl", "grokProjectUrl", "grokUrl", "grokTarget", "videoDuration", "videoStyle", "voiceStyle", "voiceSamples", "gptWebSystemPrompt", "environment", "outfit",
     ]);
     const duration = (panel?.duration ?? settings.videoDuration) === 15 ? 15 : 30;
+    settings.grokTargetUrl = readStoredGrokTarget(settings);
     const targetUrl = grokChatUrl(settings.grokTargetUrl);
     const raw = panel?.targetUrl ?? settings.chatgptProjectUrl ?? DEFAULT_CHATGPT_PROJECT;
     const projectUrl = raw ? chatgptProjectUrl(raw) : "https://chatgpt.com/";

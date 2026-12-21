@@ -160,6 +160,9 @@ export async function fillGrokComposer(payload) {
     // Custom Grok bots: "New chat" / "Chat mới" leaves /bot/… for home chat.
     // Stay on the bot page; background already opened a clean bot URL.
     if (/^\/bot\//i.test(location.pathname || "")) return true;
+    // Grok Projects: "New chat" can leave /project/… for the home chat. Stay inside the project;
+    // the background already opened the clean project URL (old ?chat= stripped).
+    if (/^\/project\//i.test(location.pathname || "")) return true;
     const currentChat = () => {
       try { return new URL(location.href || location.origin).searchParams.get("chat") || ""; }
       catch { return ""; }

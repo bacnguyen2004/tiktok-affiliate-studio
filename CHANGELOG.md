@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.2 — Đặt link Grok / Project Grok để gửi prompt vào project (2026-12-21)
+
+- **Ô Link Grok / Project Grok ở Bước 4 (Video)**: ô nhập + nút **Lưu** / **Mặc định**, badge cho biết đang dùng **Project Grok**, **Bot Grok**, **Muse** hay **Mặc định: grok.com**, kèm dòng cho biết prompt sẽ được gửi vào đâu. Dán link Project Grok (grok.com/project/…) ngay tại Bước 4.
+- **Cài đặt**: ô "URL Grok / Muse" đổi tên thành **Link Grok / Project Grok (hoặc Muse)**; hai ô luôn đồng bộ (kể cả khi lưu từ nơi khác).
+- **Kiểm tra link**: nhận grok.com (project, imagine, /c/…, bot, trang gốc), x.com/i/grok… và muse.ai; link sai hoặc không phải Grok bị từ chối với thông báo tiếng Việt và không ghi đè link đã lưu. Link project copy từ hội thoại cũ (có ?chat=…) được làm sạch về đúng project. Để trống = grok.com mặc định.
+- **Lưu trữ**: vẫn dùng khóa grokTargetUrl như bản 2.7.x; nếu chỉ có khóa cũ grokProjectUrl / grokUrl / grokTarget thì vẫn đọc được.
+- **Chọn tab Grok**: khi đã đặt link Project (hoặc bot) riêng, chỉ dùng lại tab đang mở đúng project đó (kể cả ?chat=); không chiếm tab /imagine hay project khác — nếu chưa có tab đúng thì mở tab mới tại đúng link project. Không đặt link riêng thì giữ cách dùng lại tab Grok như trước.
+- **Trang Project Grok**: khi điền prompt trong /project/…, không bấm "Chat mới / New chat" nữa để không bị nhảy ra khỏi project (giống cách đã làm với /bot/…).
+- Nút **Mở tab Grok** mở đúng link project đã lưu.
+- **Sửa lỗi nghiêm trọng từ v3.0.0**: service worker (src/background.js) không khởi động được vì các import sai chỗ — chatgptProjectUrl (tabs.js), uniqueImageUrls (background/images.js), characterPhotos, narrationRisk, readTimelineSpeech (background/grok.js). Vì vậy mọi nút gọi background (Lấy SP, tạo prompt, Đưa Grok, Telegram) đều lỗi. Đã trỏ về đúng module / định nghĩa lại helper.
+- Thêm quyền host https://x.com/i/grok*.
+- **Kiểm thử**: thêm scripts/test-grok-url.mjs (chuẩn hóa/kiểm tra link, đọc khóa cũ, khớp tab project, mở tab với chrome.tabs giả lập, guard trang project, UI, nạp được module background/sidepanel).
+
 ## 3.1.1 — Làm lại giao diện Side Panel gọn, hiện đại (2026-12-21)
 
 - **Thanh điều hướng thống nhất**: gộp thanh 4 bước và 2 nút Telegram / Cài đặt (trước nằm dạng pill nhỏ trên header, dễ bị xuống dòng thành "Cài / đặt") thành một thanh tab 6 mục: Sản phẩm, Ảnh, Prompt, Video, Telegram, Cài đặt — giống bố cục quen thuộc của bản 2.7.x. Các bước đã xong hiện dấu ✓ xanh; tab đang mở được tô hồng TikTok.

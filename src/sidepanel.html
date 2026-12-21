@@ -295,6 +295,19 @@
             <button id="btn-mark-video-done" class="btn btn-ghost btn-sm">Đánh dấu Video đã xong</button>
           </div>
 
+          <div class="grok-target-box space-top">
+            <div class="grok-target-head">
+              <label for="input-video-grok-url">Link Grok / Project Grok</label>
+              <span id="video-grok-target-badge" class="chip">Mặc định: grok.com</span>
+            </div>
+            <div class="input-row">
+              <input id="input-video-grok-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://grok.com/project/…" />
+              <button id="btn-video-grok-save" class="btn btn-secondary btn-sm" type="button">Lưu</button>
+              <button id="btn-video-grok-reset" class="btn btn-ghost btn-sm" type="button" title="Quay về grok.com mặc định">Mặc định</button>
+            </div>
+            <p id="video-grok-target-hint" class="muted-xs grok-target-hint">Dán link Project Grok để gửi prompt vào đúng project đó.</p>
+          </div>
+
           <div id="grok-result-box" class="alert-box info hidden space-top">
             <div id="grok-result-title" class="alert-title"></div>
             <p id="grok-result-detail" class="muted-sm"></p>
@@ -407,8 +420,9 @@
           </div>
 
           <div class="field-group">
-            <label for="input-grok-url">URL Grok / Muse</label>
-            <input id="input-grok-url" type="url" placeholder="https://grok.com/" />
+            <label for="input-grok-url">Link Grok / Project Grok (hoặc Muse)</label>
+            <input id="input-grok-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://grok.com/project/… (trống = grok.com mặc định)" />
+            <div class="muted-xs">Ví dụ: https://grok.com/project/… · để trống để dùng grok.com mặc định. Dùng chung với ô ở Bước 4.</div>
           </div>
 
           <div class="btn-row space-top">

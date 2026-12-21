@@ -653,3 +653,30 @@ code { font-family: var(--mono); font-size: 0.95em; color: #ffd1da; }
   .step-num { display: none; }
   .step-btn { padding: 8px 1px; }
 }
+
+/* ---------- Grok / Project Grok target (Bước 4) ---------- */
+.grok-target-box {
+  padding: 10px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+.grok-target-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.grok-target-head label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.grok-target-head .chip { flex-shrink: 0; }
+.grok-target-box .input-row { align-items: center; }
+.grok-target-box .input-row input { font-size: 12px; }
+.grok-target-hint { margin: 6px 0 0; }
+.grok-target-hint.error { color: #ffb0b0; }
+.grok-target-hint.ok { color: #8fe9bb; }

@@ -4,6 +4,7 @@
 
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange } from "./state.js";
+import { grokFreshChatUrl } from "../core/grok-chat.js";
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -115,7 +116,7 @@ export function initVideoPanel() {
   });
 
   $("btn-open-grok-tab")?.addEventListener("click", () => {
-    const url = state.settings.grokTargetUrl || "https://grok.com/";
+    const url = grokFreshChatUrl(state.settings.grokTargetUrl) || "https://grok.com/";
     chrome.tabs.create({ url });
   });
 

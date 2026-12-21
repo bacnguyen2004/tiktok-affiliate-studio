@@ -168,10 +168,3 @@ export function classifyRoles(product) {
     gallery: all,
   };
 }
-
-/** Character reference photos stored as data URLs. */
-export function characterPhotos(character) {
-  return (character?.referenceImages || [])
-    .map((item) => (typeof item === "string" ? item : item?.dataUrl))
-    .filter((url) => typeof url === "string" && url.startsWith("data:image"));
-}

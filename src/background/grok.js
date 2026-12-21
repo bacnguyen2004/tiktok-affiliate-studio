@@ -10,14 +10,20 @@
 import { getProject, setProjectStatus, ProjectStatus } from "../core/project-manager.js";
 import { getCharacter, getDefaultCharacter } from "../storage/indexed-db.js";
 import { buildLocalDraft, loadMasterTemplate } from "../core/prompt-engine.js";
-import { resolveProductImageUrls, characterPhotos } from "../core/image-filter.js";
-import { buildGrokChatText, grokAttachCharacter, grokChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns } from "../core/grok-chat.js";
+import { resolveProductImageUrls } from "../core/image-filter.js";
+import { buildGrokChatText, grokAttachCharacter, grokChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns, readStoredGrokTarget, GROK_TARGET_KEY, GROK_TARGET_LEGACY_KEYS } from "../core/grok-chat.js";
 import { ensureOnCameraCharacter } from "../core/content-engine.js";
 import { narrationRisk, readTimelineSpeech } from "../core/sales-voice.js";
 import { waitForGrokVideoReady, waitIfGrokBusy } from "../core/grok-wait.js";
 import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
+
+function characterPhotos(character) {
+  return (character?.referenceImages || [])
+    .map((item) => (typeof item === "string" ? item : item?.dataUrl))
+    .filter((url) => typeof url === "string" && url.startsWith("data:image"));
+}
 
 export async function projectCharacter(project) {
   if (project.characterDisabled) return null;
@@ -120,8 +126,8 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     let siteLabel = "Grok";
     try {
       const savedTarget = msg.automatic
-        ? (msg.targetUrl || grokChatUrl((await chrome.storage.local.get("grokTargetUrl")).grokTargetUrl))
-        : grokChatUrl((await chrome.storage.local.get("grokTargetUrl")).grokTargetUrl);
+        ? (msg.targetUrl || grokChatUrl(readStoredGrokTarget(await chrome.storage.local.get([GROK_TARGET_KEY, ...GROK_TARGET_LEGACY_KEYS]))))
+        : grokChatUrl(readStoredGrokTarget(await chrome.storage.local.get([GROK_TARGET_KEY, ...GROK_TARGET_LEGACY_KEYS])));
       siteLabel = videoChatLabel(savedTarget || "https://grok.com/");
       if (videoChatKind(savedTarget) === "grok") watchId = crypto.randomUUID();
       const listTabs = () => chrome.tabs.query({ url: videoChatMatchPatterns(savedTarget) });
