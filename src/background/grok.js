@@ -12,18 +12,15 @@ import { getCharacter, getDefaultCharacter } from "../storage/indexed-db.js";
 import { buildLocalDraft, loadMasterTemplate } from "../core/prompt-engine.js";
 import { resolveProductImageUrls } from "../core/image-filter.js";
 import { buildGrokChatText, grokAttachCharacter, grokChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns, readStoredGrokTarget, GROK_TARGET_KEY, GROK_TARGET_LEGACY_KEYS } from "../core/grok-chat.js";
-import { ensureOnCameraCharacter } from "../core/content-engine.js";
+import { ensureOnCameraCharacter, applyVideoQualityRules } from "../core/content-engine.js";
 import { narrationRisk, readTimelineSpeech } from "../core/sales-voice.js";
 import { waitForGrokVideoReady, waitIfGrokBusy } from "../core/grok-wait.js";
 import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
+import { extractCharacterPhotos } from "../core/character-photos.js";
 
-function characterPhotos(character) {
-  return (character?.referenceImages || [])
-    .map((item) => (typeof item === "string" ? item : item?.dataUrl))
-    .filter((url) => typeof url === "string" && url.startsWith("data:image"));
-}
+const characterPhotos = extractCharacterPhotos;
 
 export async function projectCharacter(project) {
   if (project.characterDisabled) return null;
@@ -62,8 +59,7 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     if (risk) return { ok: false, error: risk, blockedNarration: true };
     const character = await projectCharacter(project);
 
-    const fromPanel = (project.characterDisabled ? [] : msg.characterDataUrls || [])
-      .filter((url) => typeof url === "string" && url.startsWith("data:image"))
+    const fromPanel = (project.characterDisabled ? [] : extractCharacterPhotos({ images: msg.characterDataUrls || [] }))
       .slice(0, 4);
     const storedCharacterUrls = characterPhotos(character).slice(0, 4);
 
@@ -101,7 +97,9 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     const webDraft = project.prompts?.localDraft?.source === "chatgpt_web";
     const faceless = ["hands", "pov", "product"].includes(chatPack.format);
     const characterDataUrls = faceless ? [] : fromPanel.length ? fromPanel : storedCharacterUrls;
-    if (!webDraft && characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
+    // v3.1.3: repair faceless wording for ChatGPT Web drafts too when a character photo is attached.
+    if (characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
+    promptText = applyVideoQualityRules(promptText);
     const attachCharacter = characterDataUrls.length > 0 || grokAttachCharacter({
       format: characterDataUrls.length ? "hybrid" : chatPack.format,
       usesPresenter: chatPack.usesPresenter,

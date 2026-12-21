@@ -1,6 +1,7 @@
 /** V7 contract shared by API, Web, manual drafts and Telegram. */
 import { speechTarget, speechSeconds, timeSpeech } from "./sales-voice.js";
 import { finishedView, steadyVisual, exteriorOnly, STABLE_SHOT, SHOT_PLANNING } from "./shot-motion.js";
+import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE } from "./video-quality.js";
 
 const CONVERSATIONAL_VOICE = "One warm, close Southern Vietnamese female voice speaking directly to one customer. Start immediately and deliver the quoted lines once in order as one continuous conversation. Keep the same voice and pace across Dialogue and Voiceover. Let speech flow across every picture cut, including the invitation. Timestamps guide the pictures only. Use natural inflection for emphasis and finish the final word clearly.";
 
@@ -10,7 +11,7 @@ export const HEADINGS = [
 ];
 
 export const IDENTITY = "Use the product photos only for the selected item's physical identity. Match its color, shape, scale, material, markings, artwork, branding and component count. Ignore other variants, models, props, prices, vouchers and shop graphics. Create new footage from frame one. Never show or animate the listing image.";
-export const REALISM = "Use natural movement and physical contact. Prefer a finished result for complex actions. Use a single view and only configurations visible in the references. No invented features, transformations or split screens.";
+export const REALISM = "Use natural movement and physical contact. Prefer a finished result for complex actions. Within each shot keep one consistent configuration, using only configurations visible in the references; this does not mean one continuous shot for the whole video. No invented features, transformations or split screens.";
 export const PRODUCT_VISIBILITY = "Keep the selected product clearly recognizable in the opening and through the final frame. Aim for about 70–90% of screen time, adjusted to the product. Keep props secondary and avoid prolonged obstruction by the presenter. Never end with the item hidden or put away. Match each feature to the product itself. If a demonstration is uncertain, show a real detail or a clear product view while the voice explains it. Never act out a product function with a prop.";
 const STORY_REVIEW = `PRODUCT VISIBILITY & STORY RELEVANCE
 ${PRODUCT_VISIBILITY}
@@ -345,6 +346,7 @@ export function renderUniversal(pack) {
     "Keep the same face, hair, skin texture and proportions as the uploaded character reference.",
     pack.characterLock, pack.outfit && `Outfit: ${pack.outfit}`,
     Array.isArray(pack.sceneGoals) ? PRESENTER_PLAYBACK : presenterPresence(plan.character),
+    face && PRESENTER_PRESENCE_RULE,
   ].filter(Boolean).join("\n") : pack.format === "product" ? "No person and no hands. Voice-over only."
     : pack.format === "hands" ? "Hands-only UGC. No face or body. Voice-over only."
     : "No on-camera presenter. Faceless POV. Voice-over only.";
@@ -359,7 +361,9 @@ export function renderUniversal(pack) {
     [pack.followSpeech ? CONVERSATIONAL_VOICE : "One soft, warm Vietnamese woman, close to the mic. Gentle and soothing, a little low, unhurried, like a calm voice note. Not bright, not sharp, not an announcer. Dialogue and Voiceover are this same woman. Do not add a second narrator or a different voice. Begin immediately. Speak each quoted line exactly once, in order, and finish within the video.",
       performance(pack), face && "Use natural lip sync only when her mouth is visible. The voice does not change on product close-ups.",
       clean(plan.ambience) || "Use subtle ambient sound authentic to the chosen location.", "No background music."].filter(Boolean).join("\n"),
-    [PRODUCT_VISIBILITY, MOTION_GUIDE, ...pack.physicalRules, "Preserve the approved dialogue and any spoken price exactly. Never add a price or promotion.",
-      "No fake personal experience, added captions, promotional text, price overlays or watermarks."].join("\n"),
+    [PRODUCT_VISIBILITY, MOTION_GUIDE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE,
+      !face && !["product", "pov"].includes(pack.format) && HANDS_PRESENCE_RULE,
+      ...pack.physicalRules, "Preserve the approved dialogue and any spoken price exactly. Never add a price or promotion.",
+      "No fake personal experience, added captions, promotional text, price overlays or watermarks."].filter(Boolean).join("\n"),
   ]);
 }

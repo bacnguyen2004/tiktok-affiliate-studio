@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.3 — Sửa video Grok mất nhân vật + nâng chất lượng hình (2026-12-21)
+
+- **Sửa lỗi mất nhân vật**: bản v3 lưu ảnh nhân vật ở trường `images`, còn background/prompt nháp lại chỉ đọc `referenceImages` (tên trường của bản 2.7.x). Vì vậy ChatGPT Web và hàng đợi Telegram coi như không có nhân vật, prompt thành "Hands-only" hoặc "No person and no hands". Thêm helper chung `extractCharacterPhotos()` (`src/core/character-photos.js`) đọc cả hai trường (chuỗi hoặc `{ dataUrl }`, bỏ trùng), dùng ở background, Grok, prompt nháp, bundle ChatGPT thủ công và panel. Khi lưu nhân vật, `images` và `referenceImages` được ghi giống nhau.
+- **OpenAI API từ panel**: nút tạo prompt không gửi nhân vật, nên prompt luôn không có người dẫn. Nay `generationContext` tự lấy nhân vật đã gán/mặc định của dự án (tôn trọng "tắt nhân vật"), và panel gửi kèm nhân vật khi tạo prompt API / ChatGPT Web.
+- **Sửa prompt trước khi gửi Grok**: khi có ảnh nhân vật được đính kèm, `ensureOnCameraCharacter` đổi cả "No person and no hands. Voice-over only." và "Hands-only UGC / No face" sang người dẫn theo ảnh nhân vật (cảnh mở đầu và cảnh chốt thành Dialogue, người dẫn đứng cạnh sản phẩm). Áp dụng cho cả prompt do ChatGPT Web viết. Nếu người dùng chủ động chọn định dạng chỉ tay / sản phẩm thì vẫn không gửi ảnh nhân vật.
+- **Checklist tab Video**: ghi rõ ảnh nhân vật đã sẵn sàng và sẽ được đính kèm sang Grok, hoặc cảnh báo khi định dạng cảnh đang chọn không gửi nhân vật. Dải ảnh gửi Grok hiện cả ảnh nhân vật cũ lẫn mới.
+- **Chất lượng hình V7**: thêm luật nhiều cảnh quay ("Use 4 to 7 distinct camera shots with clean editorial cuts and varied framing across beats; never hold one continuous slow zoom for the entire video."), luật hiện diện người dẫn/bàn tay, luật vật không tự di chuyển (không tự bay, tự tách, tự trượt; mọi thao tác do người hoặc tay thực hiện, nếu không thì quay trạng thái hoàn tất) và luật cấm in/méo thông số, chữ, logo lên thân sản phẩm. Câu "Use a single view" được viết lại để không bị hiểu là một cú zoom liền mạch. Các luật này cũng được thêm vào prompt ngay trước khi gửi Grok (kể cả prompt ChatGPT Web), không lặp.
+- **Kiểm thử**: thêm `scripts/test-character-and-video-quality.mjs`.
+
 ## 3.1.2 — Đặt link Grok / Project Grok để gửi prompt vào project (2026-12-21)
 
 - **Ô Link Grok / Project Grok ở Bước 4 (Video)**: ô nhập + nút **Lưu** / **Mặc định**, badge cho biết đang dùng **Project Grok**, **Bot Grok**, **Muse** hay **Mặc định: grok.com**, kèm dòng cho biết prompt sẽ được gửi vào đâu. Dán link Project Grok (grok.com/project/…) ngay tại Bước 4.

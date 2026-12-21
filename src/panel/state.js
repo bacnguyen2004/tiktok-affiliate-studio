@@ -4,6 +4,7 @@
 
 import { $ } from "./dom.js";
 import { looksLikeMasterPromptV7 } from "../core/clipboard-prompt.js";
+import { extractCharacterPhotos } from "../core/character-photos.js";
 
 export const state = {
   activeTab: "product",
@@ -127,9 +128,16 @@ export function updateStepperAndChecklist() {
   if (!p || p.characterDisabled) {
     setCheck("chk-item-character", "ok");
     if (charNote) charNote.textContent = "Không dùng (tắt nhân vật)";
-  } else if (char?.images?.length) {
-    setCheck("chk-item-character", "ok");
-    if (charNote) charNote.textContent = `${char.name || "Nhân vật"} (${char.images.length} ảnh)`;
+  } else if (extractCharacterPhotos(char).length) {
+    const photos = extractCharacterPhotos(char);
+    const fmt = state.settings?.videoStyle || "auto";
+    const facelessFmt = ["hands", "pov", "product"].includes(fmt);
+    setCheck("chk-item-character", facelessFmt ? "warn" : "ok");
+    if (charNote) {
+      charNote.textContent = facelessFmt
+        ? `${char.name || "Nhân vật"} (${photos.length} ảnh) — KHÔNG gửi vì định dạng cảnh đang là "${fmt === "hands" ? "Chỉ tay thao tác" : "Tập trung sản phẩm"}"`
+        : `${char.name || "Nhân vật"} (${photos.length} ảnh) — sẵn sàng, sẽ đính kèm sang Grok`;
+    }
   } else {
     setCheck("chk-item-character", "warn");
     if (charNote) charNote.textContent = "Chưa có ảnh nhân vật";

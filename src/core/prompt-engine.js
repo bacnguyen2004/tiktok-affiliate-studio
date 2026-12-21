@@ -2,6 +2,8 @@
 import { buildAffiliateBrief } from "./product-parser.js";
 import { formatUniversal, IDENTITY, MOTION_GUIDE, PRODUCT_VISIBILITY, REALISM } from "./universal.js";
 import { STABLE_SHOT } from "./shot-motion.js";
+import { extractCharacterPhotos } from "./character-photos.js";
+import { MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE } from "./video-quality.js";
 
 export async function loadMasterTemplate() {
   try {
@@ -38,7 +40,7 @@ export function buildLocalDraft({ product, character, config = {}, importedVideo
 
   const sections = template?.sections || {};
   const brief = buildAffiliateBrief(p);
-  const face = !["hands", "pov", "product"].includes(config.format) && !!character?.referenceImages?.length;
+  const face = !["hands", "pov", "product"].includes(config.format) && extractCharacterPhotos(character).length > 0;
   const role = face ? [character.characterLock || character.lock || template?.characterLock,
     "Keep the uploaded presenter's identity. Choose natural expressions and gestures for the story.",
     config.outfit || "Choose clothing suited to the activity."].filter(Boolean).join("\n")
@@ -53,7 +55,7 @@ export function buildLocalDraft({ product, character, config = {}, importedVideo
     timeline,
     sections.cameraAndEditing || "Choose movement and editing suited to the item, its scale and the rhythm of the story.",
     sections.audio || `Use a young Vietnamese female voice (${voice === "south" ? "Southern Vietnamese accent" : voice}). Shape emphasis, pitch and pace around each sentence. Speak each line exactly once. Use natural location sound and no music.`,
-    [PRODUCT_VISIBILITY, MOTION_GUIDE, REALISM, STABLE_SHOT, sections.physicalRealism, sections.contentCompliance, "No fake experience, subtitles, price overlays, promotional graphics or watermarks."].filter(Boolean).join("\n"),
+    [PRODUCT_VISIBILITY, MOTION_GUIDE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, REALISM, STABLE_SHOT, sections.physicalRealism, sections.contentCompliance, "No fake experience, subtitles, price overlays, promotional graphics or watermarks."].filter(Boolean).join("\n"),
   ]);
 
   const captionBits = [brief.angle || p.title || "", ...brief.hashtags.slice(0, 8)];

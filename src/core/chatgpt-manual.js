@@ -7,6 +7,7 @@ import { buildAffiliateBrief } from "./product-parser.js";
 import { PRESENTER_GOALS, webInstructions } from "./universal.js";
 import { voiceWritingGuide } from "./sales-voice.js";
 import { voiceExamplesBlock } from "./content-engine.js";
+import { extractCharacterPhotos } from "./character-photos.js";
 
 export const CHATGPT_JSON_SCHEMA_HINT = `{
   "productId": "",
@@ -100,7 +101,7 @@ export function buildChatGptBundle(project, character, config = {}) {
       `- id: ${character.id}`,
       `- name: ${character.name || ""}`,
       character.characterLock || character.lock || "(chưa có Character Lock — dùng nữ miền Nam UGC mặc định)",
-      `- Ảnh đại diện đã lưu: ${(character.referenceImages || []).length}. Attach tay các file char_01.jpg… trong images/character/ (cùng người, không đổi mặt).`,
+      `- Ảnh đại diện đã lưu: ${extractCharacterPhotos(character).length}. Attach tay các file char_01.jpg… trong images/character/ (cùng người, không đổi mặt).`,
       ""
     );
   }

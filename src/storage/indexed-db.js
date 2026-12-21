@@ -1,3 +1,5 @@
+import { normalizeCharacterRecord } from "../core/character-photos.js";
+
 /**
  * IndexedDB for TikTok Affiliate Studio projects & characters.
  * Works in service worker and side panel (same extension origin).
@@ -105,7 +107,7 @@ export async function getCharacter(id) {
 export async function putCharacter(character) {
   const db = await openDb();
   const row = {
-    ...character,
+    ...normalizeCharacterRecord(character),
     id: String(character.id || crypto.randomUUID()),
     updatedAt: new Date().toISOString(),
   };

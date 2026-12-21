@@ -13,6 +13,7 @@ import { appendStudioLog, readStudioLog, clearStudioLog } from "./core/studio-lo
 import { sleep, waitTabComplete, openOrReuseTikTokTab, showTab, openExactGrok, openQuietTab, openCleanGrokTab, focusOrOpenUrl, openChatGptTarget } from "./background/tabs.js";
 import { bytesToBase64, imageForModel, shrinkImageBlob, packChatGptImages, downloadUrl, downloadText, saveSelectedPack } from "./background/images.js";
 import { createGrokHandlers, projectCharacter } from "./background/grok.js";
+import { extractCharacterPhotos } from "./core/character-photos.js";
 import { narrationRisk, readTimelineSpeech } from "./core/sales-voice.js";
 import { buildLocalDraft, loadMasterTemplate } from "./core/prompt-engine.js";
 import { suggestSelectedImages, resolveProductImageUrls } from "./core/image-filter.js";
@@ -413,15 +414,19 @@ async function requestStage(body, apiKey, usage, stage, timeoutMs = 270000) {
 async function generationContext(msg, project, product, model) {
   const requestedFormat = msg.format || "auto";
   const faceless = requestedFormat === "hands" || requestedFormat === "pov" || requestedFormat === "product";
-  const facePhotos = (project.characterDisabled || faceless ? [] : msg.character?.images || [])
-    .filter((url) => typeof url === "string" && url.startsWith("data:image"));
+  // v3.1.3: the panel/Telegram may omit msg.character; fall back to the project's assigned/default character.
+  let characterSource = msg.character || null;
+  if (!characterSource && !project.characterDisabled && !faceless) {
+    characterSource = await projectCharacter(project);
+  }
+  const facePhotos = (project.characterDisabled || faceless ? [] : extractCharacterPhotos(characterSource));
   const format = faceless
     ? requestedFormat
     : (facePhotos.length && requestedFormat !== "presenter" ? "hybrid" : requestedFormat);
   const character = !faceless && (facePhotos.length || requestedFormat === "presenter")
     ? {
-        name: msg.character?.name || "",
-        lock: msg.character?.lock || "",
+        name: characterSource?.name || "",
+        lock: characterSource?.lock || characterSource?.characterLock || "",
         images: facePhotos,
       }
     : null;
@@ -721,11 +726,7 @@ async function generatePackLocked(msg) {
   }
 }
 
-function characterPhotos(character) {
-  return (character?.referenceImages || [])
-    .map((item) => (typeof item === "string" ? item : item?.dataUrl))
-    .filter((url) => typeof url === "string" && url.startsWith("data:image"));
-}
+const characterPhotos = extractCharacterPhotos;
 
 async function checkWebEnabled() {
   if (!(await chrome.storage.local.get("webAuto")).webAuto) {

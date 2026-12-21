@@ -3,7 +3,8 @@
  */
 
 import { $, setBanner, showToast } from "./dom.js";
-import { state, sendBg, switchTab, notifyStateChange, onStateChange } from "./state.js";
+import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
+import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
 
 function renderPromptFields() {
@@ -31,6 +32,12 @@ function renderPromptFields() {
     badge.textContent = labels[src] || (taPrompt?.value?.trim() ? "Đã có Prompt" : "Chưa có");
     badge.className = taPrompt?.value?.trim() ? "chip chip-success" : "chip";
   }
+}
+
+function promptCharacterPayload() {
+  const c = activeCharacter();
+  if (!c) return null;
+  return { name: c.name || "", lock: c.lock || c.characterLock || "", images: extractCharacterPhotos(c) };
 }
 
 function promptDirectionOptions() {
@@ -128,6 +135,7 @@ export function initPromptPanel() {
         model: state.settings.openaiModel,
         sendImages: state.settings.sendImagesApi,
         ...opts,
+        character: promptCharacterPayload(),
       });
       if (!res?.ok) {
         setBanner(res?.error || "OpenAI API không tạo được prompt.", "error");
@@ -173,6 +181,7 @@ export function initPromptPanel() {
         productId: p.productId,
         urls: p.selectedImages || [],
         ...opts,
+        character: promptCharacterPayload(),
       });
       if (!res?.ok) {
         setBanner(res?.error || "Không điền được sang ChatGPT Web.", "error");

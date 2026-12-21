@@ -2,6 +2,9 @@
 import { hasCreativeSections, renderCreative } from "./creative-freedom.js";
 import { DIRECTION, GOAL_DIRECTION, PRESENTER_GOALS, composeVisual, planCutaways, universalPack, renderUniversal, universalSections } from "./universal.js";
 import { finishedView } from "./shot-motion.js";
+import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE } from "./video-quality.js";
+
+export { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE };
 
 import { bundleUnitLine, pricePhrase, pickPriceLine, soldPhrase, vndAmount } from "./voice-price.js";
 import { OPENINGS, openingFor, invitationLength, narrationRisk, swapOpening, countSpeech, speechSeconds, timeSpeech, FLEXIBLE_LENGTH, writerInstructions, speechRange, speechTarget, splitVoice, sealSpeechLines, syncSpeech, voiceFeedback, speechSentences, priceHookGuide, priceHookStyleFor, pickVoiceVariety, withCartLine, obviousHandling, nakedSpec } from "./sales-voice.js";
@@ -1861,20 +1864,89 @@ function environmentBlock(text) {
   ].join("\n");
 }
 
+const FACELESS_MARKERS = /Do not generate a spokesperson face|No on-camera presenter|Do not attach a character photo|No person and no hands|Hands-only UGC/i;
+
+const PRESENTER_CHARACTER_V7 = [
+  "Keep the same face, hair, skin texture and proportions as the uploaded character reference.",
+  "For Dialogue, show the same presenter speaking beside the clearly visible product. For Voiceover, her voice continues; she may stay beside the product or the product may be shown alone.",
+  PRESENTER_PRESENCE_RULE,
+].join("\n");
+
+/**
+ * Called only when a character photo is attached to Grok. Rewrites faceless wording
+ * ("No person and no hands", "Hands-only UGC", "No on-camera presenter"...) into presenter wording,
+ * for both V6 (### headings) and V7 (plain headings) prompts, including ChatGPT Web drafts.
+ */
 export function ensureOnCameraCharacter(masterPrompt) {
   let text = String(masterPrompt || "");
-  if (!/Do not generate a spokesperson face|No on-camera presenter|Do not attach a character photo/i.test(text)) return text;
+  if (!FACELESS_MARKERS.test(text)) return text;
   const block = faceCharacter("");
   if (/### 2\. CHARACTER LOCK/.test(text) && /### 3\. ENVIRONMENT/.test(text)) {
     text = text.replace(
       /### 2\. CHARACTER LOCK\n[\s\S]*?\n### 3\. ENVIRONMENT/,
-      `### 2. CHARACTER LOCK\n${block}\n\n### 3. ENVIRONMENT`
+      "### 2. CHARACTER LOCK\n" + block + "\n\n### 3. ENVIRONMENT"
     );
   }
+  // V7: replace the CHARACTER section body when it is faceless.
+  const v7 = text.match(/(\nCHARACTER\n)([\s\S]*?)(\n+ENVIRONMENT\n)/);
+  if (v7 && FACELESS_MARKERS.test(v7[2])) {
+    text = text.replace(v7[0], () => v7[1] + PRESENTER_CHARACTER_V7 + v7[3]);
+    // Scenes were planned as faceless voice-over; let the presenter speak the opening and closing lines.
+    const story = text.match(/(\nVIDEO STORY\n)([\s\S]*?)(\n+CAMERA AND VISUAL STYLE\n)/);
+    if (story && !/^Dialogue:/m.test(story[2])) {
+      const chunks = story[2].split(/\n\n(?=\d+(?:[.,]\d+)?\s*[–-]\s*\d+)/);
+      const idx = chunks.map((c, i) => (/^Voiceover:/m.test(c) ? i : -1)).filter((i) => i >= 0);
+      if (idx.length) {
+        const pick = new Set([idx[0], idx[idx.length - 1]]);
+        const next = chunks.map((c, i) => {
+          if (!pick.has(i)) return c;
+          let out = c.replace(/^Voiceover:/m, "Dialogue:");
+          if (!/presenter/i.test(out)) {
+            const lines = out.split("\n");
+            const at = lines.findIndex((l) => /^Dialogue:/.test(l));
+            if (at > 0) {
+              const before = lines[at - 1] === "" ? at - 1 : at;
+              lines.splice(before, 0, "", "The presenter speaks beside the product.");
+              out = lines.join("\n");
+            }
+          }
+          return out;
+        });
+        text = text.replace(story[0], () => story[1] + next.join("\n\n") + story[3]);
+      }
+    }
+  }
+  // Any remaining faceless instruction lines elsewhere (never quoted speech).
+  text = text
+    .split("\n")
+    .filter((line) => /^\s*"/.test(line) || !FACELESS_MARKERS.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
   return text.replaceAll(
     "Use voice-over only. No lip synchronization.",
     "Use natural lip synchronization during presenter scenes and voiceover during product close-ups."
   );
+}
+
+/**
+ * v3.1.3: append video-quality rules right before sending to Grok / Muse (idempotent).
+ * Covers ChatGPT Web drafts, which are written outside the local renderer.
+ */
+export function applyVideoQualityRules(masterPrompt) {
+  let text = String(masterPrompt || "");
+  if (!text.trim()) return text;
+  const character = (text.match(/\nCHARACTER\n([\s\S]*?)\n+ENVIRONMENT\n/) || [])[1] || "";
+  const facelessProduct = /No person and no hands/i.test(character);
+  const hands = /Hands-only UGC|Faceless POV|No on-camera presenter/i.test(character);
+  const add = [];
+  if (!facelessProduct && !text.includes(PRESENTER_PRESENCE_RULE) && !text.includes(HANDS_PRESENCE_RULE)) {
+    add.push(hands ? HANDS_PRESENCE_RULE : PRESENTER_PRESENCE_RULE);
+  }
+  for (const rule of [MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE]) {
+    if (!text.includes(rule)) add.push(rule);
+  }
+  if (!add.length) return text;
+  return text.replace(/\s+$/, "") + "\n\n" + add.join("\n");
 }
 
 function faceCharacter(outfit) {

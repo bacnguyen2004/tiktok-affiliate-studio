@@ -5,6 +5,7 @@
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange } from "./state.js";
 import { suggestSelectedImages } from "../core/image-filter.js";
+import { extractCharacterPhotos } from "../core/character-photos.js";
 
 let editingCharPhotos = [];
 
@@ -98,7 +99,7 @@ function renderCharacterControls() {
       sel.innerHTML = '<option value="">— Chưa có nhân vật —</option>';
     } else {
       sel.innerHTML = state.characters
-        .map((c) => `<option value="${esc(c.id)}">${esc(c.name || "Nhân vật")} (${(c.images || []).length} ảnh)</option>`)
+        .map((c) => `<option value="${esc(c.id)}">${esc(c.name || "Nhân vật")} (${extractCharacterPhotos(c).length} ảnh)</option>`)
         .join("");
       if (p?.characterId) sel.value = p.characterId;
     }
@@ -224,6 +225,7 @@ export function initImagesPanel() {
         name,
         lock,
         images: editingCharPhotos,
+        referenceImages: editingCharPhotos,
         isDefault: state.characters.length === 0,
       },
     });

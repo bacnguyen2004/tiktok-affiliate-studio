@@ -5,6 +5,7 @@
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange } from "./state.js";
 import { grokFreshChatUrl } from "../core/grok-chat.js";
+import { extractCharacterPhotos } from "../core/character-photos.js";
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -30,7 +31,7 @@ function renderVideoPanel() {
   if (strip) {
     const imgs = p?.selectedImages || [];
     const char = activeCharacter();
-    const charImgs = char?.images || [];
+    const charImgs = extractCharacterPhotos(char);
     if (!imgs.length && !charImgs.length) {
       strip.innerHTML = '<span class="muted-xs">Chưa có ảnh nào được chọn. Quay lại Bước 2 để chọn ảnh.</span>';
     } else {
@@ -74,7 +75,7 @@ export function initVideoPanel() {
     }
 
     const char = activeCharacter();
-    const characterDataUrls = (char?.images || []).filter((u) => String(u).startsWith("data:image"));
+    const characterDataUrls = extractCharacterPhotos(char);
     const btn = $("btn-send-grok");
     if (btn) btn.disabled = true;
     setBanner(`Đang đóng gói ${selectedImages.length} ảnh SP${characterDataUrls.length ? ` + ${characterDataUrls.length} ảnh NV` : ""} và đưa sang Grok / Muse...`, "info");
