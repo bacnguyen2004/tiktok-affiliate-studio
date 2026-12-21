@@ -283,9 +283,10 @@ const PRICE_DIGITS = new RegExp(PRICE_PREFIX +
 // These illustrative snippets and the user's own excerpts are writing references only.
 // Keep them separate from product facts, selected price, scene directions and approved speech.
 const DEFAULT_STYLE_EXAMPLES = [
-  "Các bác coi cái túi này nè. Nhìn nhỏ vậy chứ bỏ vừa nguyên cuốn sổ đó.",
-  "Có kèm nắp hông? Dạ có, cái nắp kính đi chung với nồi luôn.",
-  "Cái chữ vàng ở giữa nhìn nổi ghê ha. Treo lên là thấy Tết rồi.",
+  "Các bác khoan lướt nhé, ai đang tính tìm một chiếc túi đi làm gọn nhẹ thì nghe em nói cái này đã. Nhìn nhỏ vậy mà bỏ vừa nguyên cuốn sổ, với lại đeo lên vai cũng nhẹ nhàng lắm đấy ạ. Cho nên là các bác bấm tay ngay vào giỏ hàng bên góc trái giúp em nha.",
+  "Nhà bác nào hay nấu canh cho cả nhà thì nhất định phải xem ngay cái nồi này giúp em nhé. Nguyên chiếc nồi có kèm nắp kính luôn, lúc ninh canh chỉ cần liếc qua là biết đã sôi chưa, khỏi phải mở nắp liên tục. Bác nào đang cần thì bấm ngay giỏ hàng góc trái xem giá nha.",
+  "Giá mà biết sớm hơn thì nhà em đã treo tấm liễn này từ đầu mùa rồi. Cái chữ vàng ở giữa nhìn nổi ghê, treo lên cửa là thấy không khí Tết liền, mà lau bụi cũng dễ nữa nha. Cho nên là các bác bấm tay ngay vào giỏ hàng bên góc trái giúp em nhé.",
+  "Anh em nào hay phải mang đồ nghề đi làm thì xem ngay cái hộp này nha. Nguyên một hộp chia ngăn sẵn, kìm một bên, tua vít một bên, mở ra là lấy đúng món cần luôn. Anh em nào đang cần thì bấm ngay giỏ hàng góc trái xem giá nhé.",
 ];
 
 export function voiceStyleExamples(value) {
@@ -594,7 +595,7 @@ export function buildNarrationRequest({ model, product, character, settings = {}
     || (card.voiceLines?.length || 0) >= 2
     || composition.length >= 1);
   const hasPresenter = !isFacelessFormat(settings.format) && !!(character?.images?.length || character?.referenceImages?.length);
-  const variety = pickVoiceVariety();
+  const variety = pickVoiceVariety(product);
   const unitLine = verifiedUnitLine(product, duration, price, settings.usePagePrice);
   // Keep the request fingerprint stable when the approved script is submitted.
   if (price.phrase && price.shown) {

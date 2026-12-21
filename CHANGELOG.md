@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.0 — Giọng @linatran121 bản an toàn TikTok Shop làm mặc định (2026-12-21)
+
+- **Xưng hô**: người nói xưng «em», gọi người xem «các bác»; «anh em» cho dụng cụ, đồ nghề, đồ ô tô/xe máy, phụ kiện công nghệ; «các anh» cho đồ nam. Người dùng vẫn ghi đè được bằng ô style.
+- **Hook 3 giây**: ưu tiên kiểu giữ chân («Các bác khoan lướt nhé…»), gọi đúng nhu cầu («Nhà bác nào hay… thì nhất định phải xem ngay…»), tiếc vì biết muộn («Giá mà biết sớm hơn thì…»); không mở bằng câu đọc thông số khô; chỉ nhắc giá khi giá đã xác minh/khóa.
+- **Nhịp chốt đơn**: «nguyên một bộ / nguyên chiếc / nguyên tuýp», từ nối «mà», «cho nên là», «với lại», đuôi câu «nha», «nhá», «nhé», «luôn», «đấy ạ»; đan tính năng vào tình huống dùng hằng ngày. Bản 30 giây ưu tiên khoảng 120–150 tiếng khi còn dữ kiện.
+- **CTA**: chỉ giỏ hàng TikTok Shop trực tiếp, ví dụ «Cho nên là các bác bấm tay ngay vào giỏ hàng bên góc trái giúp em nha». Câu giỏ tự thêm khi thiếu cũng theo mẫu này và đúng xưng hô.
+- **An toàn**: thêm kiểm tra chặn đếm ngược giá giả («không phải 500, 400…»), khan hiếm/thúc ép («kẻo hết», «hết trợ giá», «về giá gốc»), «xả kho / giá tại kho / giá xưởng», hứa miễn ship, chửi thề và chê người bán khác — áp dụng khi duyệt lời thoại và khi gửi Grok.
+- **Mẫu giọng mặc định**: thay `DEFAULT_STYLE_EXAMPLES` bằng 4 đoạn kiểu @linatran121 đã làm sạch, chỉ để tham khảo nhịp nói.
+- Áp dụng cho OpenAI API, ChatGPT Web, bản thủ công và bot Telegram vì dùng chung `voiceWritingGuide`.
+
 ## 3.0.0 — Tái cấu trúc mô-đun & Sửa triệt để lỗi lõi (2026-12-21)
 
 - **Tái cấu trúc kiến trúc**:

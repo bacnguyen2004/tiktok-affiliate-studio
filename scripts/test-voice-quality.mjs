@@ -67,7 +67,7 @@ const request = buildNarrationRequest(ctx);
 const packet = JSON.parse(request.input[1].content[0].text);
 assert.equal(packet.variety.address, "các bác");
 assert.ok(!("cta" in packet.variety));
-assert.match(request.input[0].content, /mời mua ở giỏ/);
+assert.match(request.input[0].content, /giỏ hàng TikTok Shop/);
 assert.doesNotMatch(request.input[0].content, /and the invitation|trước lời mời/);
 const resultLine = "Bày một hộp là gọn cả bàn trà.";
 const noCart = short.replace("Ghé giỏ xem thử mẫu Haru nha.", resultLine);
@@ -98,7 +98,7 @@ for (const web of [buildGptWebPrompt, buildGptProjectPayload]) {
   assert.match(prompt, /Tự chọn thứ tự kể/);
   assert.doesNotMatch(prompt, /four beats|bốn nhịp|cân nhắc năm hướng/);
   assert.doesNotMatch(prompt, /như đang bực hộ|chạm đúng điều khách ngán|frustrating expense or hassle/);
-  assert.match(prompt, /mời mua ở giỏ/);
+  assert.match(prompt, /giỏ hàng TikTok Shop/);
   assert.doesNotMatch(prompt, /50–65|extraDetail/);
   assert.equal(prompt.split("Under VIDEO OBJECTIVE").length, 2);
 }

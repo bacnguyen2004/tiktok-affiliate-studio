@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TikTok Affiliate Studio",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "TikTok Affiliate Studio v3.0 — Luồng 4 bước TikTok Shop → Ảnh → Master Prompt V7 (OpenAI API / ChatGPT Web) → Grok / Muse Video + Hàng đợi Telegram ghép nối an toàn.",
   "permissions": [
     "sidePanel",

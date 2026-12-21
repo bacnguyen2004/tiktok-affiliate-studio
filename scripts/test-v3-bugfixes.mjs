@@ -326,4 +326,55 @@ assert.match(scrapeSrc, /String\(id\)\.trim\(\)/, "scrape.js must normalize nume
   }
 }
 
-console.log("All v3.0.0 bugfix unit tests passed!");
+
+// --- 8. Giọng @linatran121 bản an toàn TikTok Shop (mặc định v3.1.0) ---
+{
+  const { buildNarrationRequest, voiceStyleExamples } = await import("../src/core/content-engine.js");
+  const sv = await import("../src/core/sales-voice.js");
+  const req = buildNarrationRequest({ product: { title: "Nồi lẩu điện đa năng 2.5L", descriptionRaw: "Dung tích 2.5L" }, settings: { duration: 30 } });
+  const sys = req.input[0].content;
+  const data = JSON.parse(req.input[1].content[0].text);
+  assert.match(sys, /@linatran121/);
+  assert.match(sys, /xưng «em»/);
+  assert.match(sys, /«các bác»/);
+  assert.match(sys, /«anh em»/);
+  assert.match(sys, /«các anh»/);
+  assert.match(sys, /hook khoảng 3 giây/);
+  assert.match(sys, /Các bác khoan lướt nhé/);
+  assert.match(sys, /120–150 tiếng/);
+  assert.match(sys, /nguyên một bộ/);
+  assert.match(sys, /cho nên là/);
+  assert.match(sys, /giỏ hàng bên góc trái/);
+  assert.match(sys, /không dựng đếm ngược giá giả/);
+  assert.match(sys, /kẻo hết/);
+  assert.match(sys, /xả kho/);
+  assert.match(sys, /miễn ship/);
+  assert.deepEqual(data.variety, { speaker: "em", address: "các bác" });
+  const tool = buildNarrationRequest({ product: { title: "Bộ sạc pin AA 4 ngăn" }, settings: { duration: 30 } });
+  assert.equal(JSON.parse(tool.input[1].content[0].text).variety.address, "anh em");
+  const mens = buildNarrationRequest({ product: { title: "Áo khoác nam chống nắng" }, settings: { duration: 30 } });
+  assert.equal(JSON.parse(mens.input[1].content[0].text).variety.address, "các anh");
+
+  const defaults = voiceStyleExamples("");
+  assert.ok(defaults.length >= 3, "default style examples present");
+  assert.ok(defaults.some((line) => /khoan lướt|nhất định phải xem ngay|Giá mà biết sớm hơn/.test(line)));
+  assert.ok(defaults.every((line) => /giỏ hàng/.test(line)), "examples end with a TikTok Shop cart pointer");
+  assert.ok(defaults.every((line) => /(?:^|\s)em(?:\s|[.,!?…]|$)/u.test(line)), "examples use «em»");
+  for (const line of defaults) {
+    assert.equal(sv.narrationRisk(line), "", "default example must be TikTok-Shop-safe: " + line);
+    assert.doesNotMatch(line, /không phải \d|kẻo hết|trợ giá|giá gốc|xả kho|miễn ship|\d+\s*k\b/iu);
+  }
+  assert.ok(!defaults.some((line) => /Cái chữ vàng ở giữa nhìn nổi ghê ha/.test(line)), "old default examples replaced");
+
+  assert.match(sv.narrationRisk("Giá không phải 500 hay 400, 300k cũng không ạ."), /đếm ngược giá giả/);
+  assert.match(sv.narrationRisk("Không phải 200 đâu, 70k cũng không luôn."), /đếm ngược giá giả/);
+  assert.match(sv.narrationRisk("Các bác thấy rẻ thì mua luôn kẻo hết nhá."), /khan hiếm/);
+  assert.match(sv.narrationRisk("Hết lượt trợ giá là hệ thống tự động trở về giá gốc."), /khan hiếm/);
+  assert.match(sv.narrationRisk("Xưởng em đang xả kho không lợi nhuận."), /xả kho/);
+  assert.match(sv.narrationRisk("Mua tại video này em còn hỗ trợ miễn ship tận nhà."), /miễn phí vận chuyển/);
+  assert.match(sv.narrationRisk("Đ.m, bọn ngoài cửa hàng nó đớp của các bác sâu thật."), /chửi thề|chê/);
+  assert.equal(sv.narrationRisk("Cho nên là các bác bấm tay ngay vào giỏ hàng bên góc trái giúp em nha."), "");
+  assert.match(sv.withCartLine("Cái khay này chia ngăn sẵn rồi các bác ạ."), /giỏ hàng bên góc trái/);
+}
+
+console.log("All v3.0.0 bugfix + v3.1.0 @linatran121 safe voice tests passed!");
