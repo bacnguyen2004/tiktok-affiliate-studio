@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.3.1 — Hiện lời thoại tiếng Việt ở mục Prompt để kiểm tra nhanh (2026-12-21)
+
+- **Mới: khung "Lời thoại tiếng Việt (Check nhanh)"** ngay phía trên ô Master Prompt ở Bước 3, để xem lời thoại mà không phải cuộn qua phần hướng dẫn hình ảnh bằng tiếng Anh.
+  - Tiêu đề có huy hiệu tóm tắt dạng `<tổng> âm tiết · ~<giây ước tính>s / <thời lượng>s`. Huy hiệu màu xanh khi lời thoại nằm trong thời lượng, màu vàng khi quá dài. Thời gian ước tính tính theo nhịp đọc thực tế của Grok (khoảng 3,6 tiếng/giây, tính cả mã model, số và đơn vị).
+  - Nút **Sao chép thoại** sao chép phần lời thoại tiếng Việt.
+  - Khung tự cập nhật khi prompt được tạo, được tải từ dự án cũ, được sửa tay, hoặc khi đổi thời lượng/chế độ tách cảnh:
+    - `30-split3`: 3 khối `Cảnh 1 · 10s · Mở hook`, `Cảnh 2 · 10s · Cận SP`, `Cảnh 3 · 10s · Chốt CTA`, mỗi khối có số âm tiết (màu vàng khi trên 38) và đúng lời thoại của cảnh đó.
+    - `30-split`: 2 khối `Cảnh 1 · 15s`, `Cảnh 2 · 15s`, mỗi khối có số âm tiết (màu vàng khi trên 58).
+    - `30` hoặc `15`: toàn bộ lời thoại kèm mốc thời gian từng cảnh.
+    - Khi chưa có prompt: hiện dòng `Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.`
+- **Hàm dùng chung** `extractVoiceoverPreview(promptText, mode)` trong `src/core/split-scenes.js` tách lời thoại; giao diện chỉ hiển thị kết quả bằng textContent nên nội dung prompt không thể chèn HTML.
+- **Kiểm thử**: thêm kiểm tra cho khung xem lời thoại vào `scripts/test-split-scenes.mjs`; `scripts/test-ui-integrity.mjs` kiểm tra các ID mới có đúng một lần và không có ID trùng.
+
 ## 3.3.0 — Chế độ 30 giây tách 3 cảnh × 10s cho video bán hàng (2026-12-21)
 
 - **Mới: `splitPromptIntoThreeScenes()`** trong `src/core/split-scenes.js` (chế độ 2 cảnh × 15s vẫn giữ nguyên). Hàm tách Master Prompt V7 30 giây thành 3 prompt Grok độc lập, mỗi prompt 10 giây, mỗi cảnh là một cú máy liên tục:

@@ -8,6 +8,7 @@ import { fitGrokDuration, enforceGrokDuration, spokenSyllables } from "../src/co
 import {
   splitPromptIntoTwoScenes, parseStoryBeats, isSingleShotPrompt, SINGLE_SHOT_RULE, PART2_CONTINUITY_NOTE,
   splitPromptIntoThreeScenes, isHandsOnlyCloseupPrompt, SINGLE_SHOT_10_RULES, PART3_CONTINUITY_NOTE, HANDS_ONLY_CHARACTER_10,
+  extractVoiceoverPreview, VOICE_PREVIEW_EMPTY,
 } from "../src/core/split-scenes.js";
 import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313 } from "../src/core/video-quality.js";
 
@@ -136,7 +137,7 @@ ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh
 const promptJs = read("src/panel/prompt.js");
 ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
 ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.3.0" && JSON.parse(read("package.json")).version === "3.3.0", "version 3.3.0 (2-scene block)");
+ok(JSON.parse(read("manifest.json")).version === "3.3.1" && JSON.parse(read("package.json")).version === "3.3.1", "version 3.3.1 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
 
@@ -234,7 +235,58 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
     "10s send buttons labelled");
   ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
   ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
-  ok(JSON.parse(read("manifest.json")).version === "3.3.0" && JSON.parse(read("package.json")).version === "3.3.0", "version 3.3.0");
+  ok(JSON.parse(read("manifest.json")).version === "3.3.1" && JSON.parse(read("package.json")).version === "3.3.1", "version 3.3.1 (3-scene block)");
 }
 
-console.log("Split 2 × 15s and 3 × 10s scenes OK: " + checks + " checks");
+
+// ---------------------------------------------------------------------------
+// v3.3.1: Vietnamese voiceover preview ("Lời thoại tiếng Việt — Check nhanh")
+// ---------------------------------------------------------------------------
+{
+  const words = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}\s,]/gu, " ").split(/\s+/).filter(Boolean);
+  const original = words(kettleLines.join(" "));
+  const p3 = extractVoiceoverPreview(kettle, "30-split3");
+  ok(!p3.empty && p3.blocks.length === 3, "preview 30-split3: 3 blocks");
+  assert.deepEqual(p3.blocks.map((b) => b.title), ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Cận SP", "Cảnh 3 · 10s · Chốt CTA"], "preview 30-split3 titles");
+  checks += 1;
+  assert.deepEqual(words(p3.blocks.flatMap((b) => b.lines.map((l) => l.text)).join(" ")), original, "preview 30-split3: exact spoken words in order");
+  checks += 1;
+  ok(p3.blocks.every((b) => b.warnAt === 38) && p3.blocks[0].over === (p3.blocks[0].syllables > 38), "preview 30-split3: amber threshold 38");
+  ok(p3.totalSyllables >= 112 && p3.target === 30 && p3.overBudget, "preview: kettle 115 syllables flagged over 30s budget");
+  ok(p3.estimatedSeconds > 30 && p3.estimatedSeconds < 36, "preview: estimated seconds " + p3.estimatedSeconds);
+
+  const p2 = extractVoiceoverPreview(kettle, "30-split");
+  ok(p2.blocks.length === 2, "preview 30-split: 2 blocks");
+  assert.deepEqual(p2.blocks.map((b) => b.title), ["Cảnh 1 · 15s", "Cảnh 2 · 15s"], "preview 30-split titles");
+  checks += 1;
+  assert.deepEqual(words(p2.blocks.flatMap((b) => b.lines.map((l) => l.text)).join(" ")), original, "preview 30-split: exact spoken words in order");
+  checks += 1;
+  ok(p2.blocks.every((b) => b.warnAt === 58) && p2.blocks[1].over, "preview 30-split: amber threshold 58 (kettle Cảnh 2 = 64)");
+
+  for (const mode of ["30", "15"]) {
+    const pv = extractVoiceoverPreview(kettle, mode);
+    ok(pv.blocks.length === 1 && pv.blocks[0].lines.length === 5, "preview " + mode + ": one full block with beat timestamps");
+    ok(pv.blocks[0].lines[0].time === "0–5.9s" && pv.blocks[0].lines[4].time === "22.3–26s", "preview " + mode + ": timestamps formatted");
+    assert.deepEqual(words(pv.fullText), original, "preview " + mode + ": full spoken text");
+    checks += 1;
+    ok(pv.target === (mode === "15" ? 15 : 30), "preview " + mode + ": target");
+  }
+  const short = extractVoiceoverPreview(kettlePrompt(shortLines, [0, 6, 12, 17, 24, 30]), "30");
+  ok(!short.overBudget, "preview: well-paced short script within 30s budget (" + short.totalSyllables + " syl, ~" + short.estimatedSeconds + "s)");
+  const empty = extractVoiceoverPreview("", "30-split3");
+  ok(empty.empty && empty.placeholder === VOICE_PREVIEW_EMPTY && empty.blocks.length === 0, "preview: empty prompt placeholder");
+  ok(extractVoiceoverPreview(kettle, "weird").mode === "30", "preview: unknown mode falls back to 30");
+
+  const html = read("src/sidepanel.html");
+  for (const id of ["voice-preview-box", "voice-preview-badge", "btn-copy-voiceover", "voice-preview-body", "voice-preview-empty"]) {
+    ok(html.split('id="' + id + '"').length === 2, "HTML has exactly one #" + id);
+  }
+  ok(html.indexOf('id="voice-preview-box"') < html.indexOf('id="textarea-master-prompt"'), "voice preview sits above the Master Prompt textarea");
+  ok(html.includes("Lời thoại tiếng Việt") && html.includes("Sao chép thoại") && html.includes("Chưa có lời thoại — bấm Tạo Prompt ở trên để xem."), "voice preview labels");
+  const pj = read("src/panel/prompt.js");
+  ok(pj.includes("extractVoiceoverPreview") && pj.includes("refreshVoiceoverPreview()"), "prompt panel renders voice preview");
+  ok(/\.voice-preview\b/.test(read("src/sidepanel.css")), "voice preview styled");
+  ok(JSON.parse(read("manifest.json")).version === "3.3.1", "version 3.3.1");
+}
+
+console.log("Split scenes and voiceover preview OK: " + checks + " checks");

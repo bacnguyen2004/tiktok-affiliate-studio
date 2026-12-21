@@ -6,7 +6,7 @@ import { $, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
-import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
+import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes, extractVoiceoverPreview } from "../core/split-scenes.js";
 
 /** v3.2.0: "30-split" generates a normal 30s prompt and shows the 2 × 15s split view. */
 export function selectedDurationSeconds() {
@@ -96,6 +96,7 @@ export function refreshSplitScenes() {
     }
   }
   refreshSplitSendBars();
+  refreshVoiceoverPreview();
   return r;
 }
 
@@ -122,6 +123,96 @@ async function copyScene(part) {
     ta?.focus();
     ta?.select();
     setBanner("Không sao chép được tự động. Hãy nhấn Ctrl+C để sao chép.", "warning");
+  }
+}
+
+
+// v3.3.1: Vietnamese voiceover preview ("Lời thoại tiếng Việt — Check nhanh") above the Master Prompt.
+let lastVoicePreview = null;
+
+function currentDurationMode() {
+  const v = $("select-duration")?.value;
+  return ["30-split3", "30-split", "15", "30"].includes(v) ? v : "30";
+}
+
+export function refreshVoiceoverPreview() {
+  const box = $("voice-preview-box");
+  const body = $("voice-preview-body");
+  if (!box || !body) return null;
+  const text = $("textarea-master-prompt")?.value?.trim() || "";
+  const pv = extractVoiceoverPreview(text, currentDurationMode());
+  lastVoicePreview = pv;
+  const badge = $("voice-preview-badge");
+  body.textContent = "";
+  if (pv.empty) {
+    const p = document.createElement("p");
+    p.id = "voice-preview-empty";
+    p.className = "muted-xs";
+    p.textContent = pv.placeholder;
+    body.appendChild(p);
+    if (badge) { badge.textContent = "0 âm tiết"; badge.className = "chip"; }
+    return pv;
+  }
+  if (badge) {
+    badge.textContent = `${pv.totalSyllables} âm tiết · ~${pv.estimatedSeconds}s / ${pv.target}s`;
+    badge.className = pv.overBudget ? "chip chip-warn" : "chip chip-success";
+    badge.title = pv.overBudget
+      ? "Lời thoại dài hơn thời lượng — Grok có thể đọc không kịp câu chốt."
+      : "Lời thoại nằm trong thời lượng.";
+  }
+  const multi = pv.blocks.length > 1;
+  for (const block of pv.blocks) {
+    const wrap = document.createElement("div");
+    wrap.className = "voice-block";
+    if (multi || pv.mode === "30" || pv.mode === "15") {
+      const head = document.createElement("div");
+      head.className = "voice-block-head";
+      const title = document.createElement("span");
+      title.className = "voice-block-title";
+      title.textContent = block.title;
+      head.appendChild(title);
+      if (multi) {
+        const b = document.createElement("span");
+        b.className = block.over ? "chip chip-warn" : "chip chip-success";
+        b.textContent = `~${block.syllables} âm tiết`;
+        head.appendChild(b);
+      }
+      wrap.appendChild(head);
+    }
+    for (const l of block.lines) {
+      const row = document.createElement("div");
+      row.className = "voice-line";
+      const time = document.createElement("span");
+      time.className = "voice-time";
+      time.textContent = l.time;
+      const txt = document.createElement("span");
+      txt.className = "voice-text";
+      const lab = document.createElement("span");
+      lab.className = "voice-label";
+      lab.textContent = l.label === "Voiceover" ? "VO" : "NV";
+      lab.title = l.label === "Voiceover" ? "Voiceover (chỉ giọng đọc)" : "Dialogue (nhân vật nói)";
+      txt.appendChild(lab);
+      txt.appendChild(document.createTextNode(l.text));
+      row.appendChild(time);
+      row.appendChild(txt);
+      wrap.appendChild(row);
+    }
+    body.appendChild(wrap);
+  }
+  return pv;
+}
+
+async function copyVoiceover() {
+  const pv = refreshVoiceoverPreview();
+  if (!pv || pv.empty || !pv.fullText) {
+    showToast("Chưa có lời thoại để sao chép.", "warning");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(pv.fullText);
+    showToast("Đã sao chép lời thoại tiếng Việt!", "success");
+  } catch {
+    setBanner("Không sao chép được tự động. Hãy bôi đen lời thoại và nhấn Ctrl+C.", "warning");
   }
 }
 
@@ -256,6 +347,7 @@ export function initPromptPanel() {
   $("btn-copy-scene1")?.addEventListener("click", () => copyScene(1));
   $("btn-copy-scene2")?.addEventListener("click", () => copyScene(2));
   $("btn-copy-scene3")?.addEventListener("click", () => copyScene(3));
+  $("btn-copy-voiceover")?.addEventListener("click", () => copyVoiceover());
   refreshSplitScenes();
 
   $("btn-gen-api")?.addEventListener("click", async () => {

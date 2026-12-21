@@ -9,7 +9,7 @@ const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // 1. Validate manifest.json
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
-assert.equal(manifest.version, "3.3.0", "version must be 3.3.0");
+assert.equal(manifest.version, "3.3.1", "version must be 3.3.1");
 assert.equal(manifest.background?.type, "module", "service worker must be ES module");
 assert.ok(existsSync(path.join(root, manifest.background.service_worker)), "service worker exists");
 assert.ok(existsSync(path.join(root, manifest.side_panel.default_path)), "sidepanel html exists");
@@ -54,6 +54,17 @@ for (const file of panelFiles) {
   }
 }
 assert.deepEqual(missingIds, [], `Missing DOM IDs referenced in panel JS: ${missingIds.join(", ")}`);
+
+// 3b. v3.3.1: voiceover preview elements exist once, above the Master Prompt textarea.
+{
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]);
+  for (const id of ["voice-preview-box", "voice-preview-badge", "btn-copy-voiceover", "voice-preview-body"]) {
+    assert.equal(ids.filter((x) => x === id).length, 1, "expected exactly one #" + id);
+  }
+  assert.ok(html.indexOf('id="voice-preview-box"') < html.indexOf('id="textarea-master-prompt"'), "voice preview above master prompt");
+  const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+  assert.deepEqual(dup, [], "duplicate HTML IDs: " + dup.join(", "));
+}
 
 // 4. Walk all .js and .mjs files, run node --check and verify no hardcoded API keys
 function walk(dir, out = []) {

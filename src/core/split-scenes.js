@@ -1,6 +1,6 @@
 /** v3.2.0: split a V7 30s Master Prompt into two standalone 15-second single-shot Grok prompts (Cảnh 1 + Cảnh 2). */
 
-import { spokenSyllables } from "./grok-timing.js";
+import { spokenSyllables, grokSpeechSeconds, GROK_END_BUFFER_SECONDS } from "./grok-timing.js";
 import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE, PRESENTER_PRESENCE_RULE, SILENT_PRESENTER_RULE } from "./video-quality.js";
 
 export { SINGLE_SHOT_RULE };
@@ -521,4 +521,79 @@ export function splitPromptIntoThreeScenes(promptText) {
     allLines: beats.flatMap((b) => b.speech),
   };
   return { ok: true, scene1, scene2, scene3, scenes: [scene1, scene2, scene3], sceneMeta: SPLIT3_SCENE_META, stats, reason: "" };
+}
+
+
+// ---------------------------------------------------------------------------
+// v3.3.1: Vietnamese voiceover preview for the Prompt tab ("Lời thoại tiếng Việt").
+// ---------------------------------------------------------------------------
+
+export const VOICE_PREVIEW_EMPTY = "Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.";
+const PREVIEW_ROLES_10 = ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Cận SP", "Cảnh 3 · 10s · Chốt CTA"];
+const PREVIEW_ROLES_15 = ["Cảnh 1 · 15s", "Cảnh 2 · 15s"];
+
+function masterBeats(promptText) {
+  const sections = splitSections(String(promptText || ""));
+  const story = sections.find((s) => s.heading === "VIDEO STORY");
+  if (!story) return [];
+  return parseStoryBeats(story.lines.join("\n")).beats.filter((b) => b.speech.length);
+}
+
+function fmtTime(n) {
+  const r = Math.round(n * 10) / 10;
+  return String(r);
+}
+
+/**
+ * Build the Vietnamese spoken-script preview.
+ * mode: "30-split3" | "30-split" | "30" | "15" (anything else is treated as "30").
+ * Returns { empty, mode, target, totalSyllables, estimatedSeconds, overBudget, blocks, fullText, placeholder }.
+ * blocks: [{ title, syllables, warnAt, over, lines: [{ time, label, text }] }]
+ */
+export function extractVoiceoverPreview(promptText, mode = "30") {
+  const m = ["30-split3", "30-split", "15", "30"].includes(String(mode)) ? String(mode) : "30";
+  const target = m === "15" ? 15 : 30;
+  const beats = masterBeats(promptText);
+  const base = { mode: m, target, placeholder: VOICE_PREVIEW_EMPTY };
+  if (!beats.length) {
+    return { ...base, empty: true, totalSyllables: 0, estimatedSeconds: 0, overBudget: false, blocks: [], fullText: "" };
+  }
+  const allLines = beats.flatMap((b) => b.speech);
+  const totalSyllables = allLines.reduce((s, l) => s + spokenSyllables(l), 0);
+  const speechOnly = grokSpeechSeconds(allLines.join(" "));
+  const estimatedSeconds = Math.round(Math.max(0, speechOnly - GROK_END_BUFFER_SECONDS) * 10) / 10;
+  const line = (b, text) => ({
+    time: fmtTime(b.start) + "–" + fmtTime(b.end) + "s",
+    label: /^voiceover$/i.test(b.label) ? "Voiceover" : "Dialogue",
+    text,
+  });
+  let blocks;
+  if (m === "30-split3" || m === "30-split") {
+    const split = m === "30-split3" ? splitPromptIntoThreeScenes(promptText) : splitPromptIntoTwoScenes(promptText);
+    if (split.ok) {
+      const parts = m === "30-split3" ? split.scenes : [split.scene1, split.scene2];
+      const titles = m === "30-split3" ? PREVIEW_ROLES_10 : PREVIEW_ROLES_15;
+      const warnAt = m === "30-split3" ? SPLIT3_WARN_SYLLABLES : 58;
+      blocks = parts.map((scene, i) => {
+        const sb = masterBeats(scene);
+        const lines = sb.map((b) => line(b, b.speech.join(" ")));
+        const syllables = lines.reduce((s, l) => s + spokenSyllables(l.text), 0);
+        return { title: titles[i], syllables, warnAt, over: syllables > warnAt, lines };
+      });
+    }
+  }
+  if (!blocks) {
+    const lines = beats.map((b) => line(b, b.speech.join(" ")));
+    const warnAt = target === 15 ? 55 : 110;
+    blocks = [{ title: target === 15 ? "Toàn bộ · 15s" : "Toàn bộ · 30s", syllables: totalSyllables, warnAt, over: totalSyllables > warnAt, lines }];
+  }
+  return {
+    ...base,
+    empty: false,
+    totalSyllables,
+    estimatedSeconds,
+    overBudget: estimatedSeconds + GROK_END_BUFFER_SECONDS > target || totalSyllables > (target === 15 ? 55 : 110),
+    blocks,
+    fullText: blocks.map((b) => (blocks.length > 1 ? b.title + "\n" : "") + b.lines.map((l) => l.text).join("\n")).join("\n\n"),
+  };
 }
