@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.4 — Chống các lỗi hình Grok: nhép miệng lệch, bóng mờ chuyển cảnh, đổi bối cảnh/sản phẩm, ngón tay méo, đứng hình (2026-12-21)
+
+- **Cảnh quay**: luật nhiều cảnh đổi từ "4 to 7" sang **3–4 cảnh sạch** trong cùng phòng, ánh sáng, mặt/trang phục người dẫn và đúng mẫu sản phẩm; chỉ dùng **cắt tức thì**, không crossfade, dissolve, fade, bóng mờ hay chồng hình. Prompt cũ lưu từ v3.1.3 được tự nâng cấp câu này khi gửi Grok.
+- **Người dẫn tự nhiên, không ép nhép miệng**: thêm luật ưu tiên hành động im lặng tự nhiên (mỉm cười nhẹ, gật đầu, cầm/đỡ sản phẩm trong khi voiceover đọc) thay cho cảnh cận mặt nói nhép miệng, tránh cười cứng và miệng mấp máy lệch tiếng.
+- **Bàn tay**: giữ tay thả lỏng với cách cầm tự nhiên; không chỉ bằng ngón trỏ về phía camera hay góc màn hình.
+- **Chi tiết nhỏ**: tránh cận cảnh thước đo, số mực nước, dây điện lủng lẳng; khóa đúng mẫu, dáng, màu, bề mặt sản phẩm và không đổi nền giữa các cảnh.
+- **Chuyển động đến khung cuối**: giữ chuyển động nhẹ tự nhiên đến khung hình cuối, không đứng hình khi voiceover còn đọc.
+- **Thời lượng**: ô Thời lượng giữ nguyên 30 giây và 15 giây; nhãn "15 giây (Ổn định nhất cho Grok)" kèm dòng gợi ý rằng video 30 giây dễ đổi bối cảnh/sản phẩm sau khoảng 15 giây hoặc đứng hình ở cuối. Mặc định vẫn là 30 giây.
+- **Kiểm thử**: mở rộng `scripts/test-character-and-video-quality.mjs` cho các luật v3.1.4.
+
 ## 3.1.3 — Sửa video Grok mất nhân vật + nâng chất lượng hình (2026-12-21)
 
 - **Sửa lỗi mất nhân vật**: bản v3 lưu ảnh nhân vật ở trường `images`, còn background/prompt nháp lại chỉ đọc `referenceImages` (tên trường của bản 2.7.x). Vì vậy ChatGPT Web và hàng đợi Telegram coi như không có nhân vật, prompt thành "Hands-only" hoặc "No person and no hands". Thêm helper chung `extractCharacterPhotos()` (`src/core/character-photos.js`) đọc cả hai trường (chuỗi hoặc `{ dataUrl }`, bỏ trùng), dùng ở background, Grok, prompt nháp, bundle ChatGPT thủ công và panel. Khi lưu nhân vật, `images` và `referenceImages` được ghi giống nhau.

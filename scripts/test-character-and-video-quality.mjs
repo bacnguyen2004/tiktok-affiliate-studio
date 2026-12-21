@@ -131,4 +131,52 @@ const qProduct = applyVideoQualityRules(noCharPrompt);
 ok(!qProduct.includes(PRESENTER_PRESENCE_RULE), "explicit product-only without character keeps no presenter");
 checks += 2;
 
+// ---- v3.1.4 Grok stability rules ----
+import {
+  LEGACY_MULTI_SHOT_RULE_V313, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE,
+} from "../src/core/video-quality.js";
+{
+  ok(/3 to 4 clean shots/.test(MULTI_SHOT_RULE) && !/4 to 7/.test(MULTI_SHOT_RULE), "3–4 clean shots (not 7)");
+  ok(/clean instant cuts only/.test(MULTI_SHOT_RULE) && /NEVER use crossfades, dissolves, fades, ghost overlays, or double-exposure transitions/.test(MULTI_SHOT_RULE), "instant cuts, no crossfade/ghosting");
+  ok(/exact same room, lighting, presenter face and outfit, and exact product model/.test(MULTI_SHOT_RULE), "locked room/presenter/product");
+  for (const p of [withCharPrompt, noCharPrompt, renderMasterPrompt(hands)]) {
+    for (const rule of [MULTI_SHOT_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(p.includes(rule), "v3.1.4 rule in generated prompt");
+    ok(!p.includes(LEGACY_MULTI_SHOT_RULE_V313) && !/Hard cut/.test(p), "no legacy 4–7 wording / no Hard cut");
+    assert.equal(universalSections(p)?.length, 9);
+    assert.deepEqual(readTimelineSpeech(p), lines);
+    checks += 2;
+  }
+  ok(withCharPrompt.includes(SILENT_PRESENTER_RULE), "presenter prompt has anti-lip-sync-glitch guidance");
+  ok(/presenter/.test(withCharPrompt) && /Dialogue/.test(withCharPrompt), "presenter/Dialogue kept");
+  ok(/NEVER point with an extended index finger/.test(RELAXED_HANDS_RULE), "no pointing finger");
+  ok(/tiny measurement scales, water-level numbers, or loose dangling power cords/.test(NO_MICRO_DETAIL_RULE), "no micro-numbers/cords");
+  ok(/never freeze/.test(CONTINUOUS_MOTION_RULE), "continuous motion to final frame");
+
+  const q = applyVideoQualityRules(withCharPrompt);
+  for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(q.includes(rule), "applyVideoQualityRules keeps rule");
+  assert.equal(applyVideoQualityRules(q), q, "idempotent");
+  checks += 1;
+
+  // Old v3.1.3 prompt saved with the 4–7 shot rule gets upgraded in place.
+  const legacy = withCharPrompt.replace(MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313)
+    .replace(RELAXED_HANDS_RULE + "\n", "").replace(NO_MICRO_DETAIL_RULE + "\n", "").replace(CONTINUOUS_MOTION_RULE + "\n", "")
+    .replace(SILENT_PRESENTER_RULE + "\n", "");
+  const upgraded = applyVideoQualityRules(legacy);
+  ok(!upgraded.includes(LEGACY_MULTI_SHOT_RULE_V313) && upgraded.includes(MULTI_SHOT_RULE), "legacy 4–7 rule replaced");
+  for (const rule of [SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(upgraded.includes(rule), "legacy prompt gains v3.1.4 rule");
+  assert.deepEqual(readTimelineSpeech(upgraded), lines, "upgrade keeps speech");
+  checks += 1;
+
+  // Web draft (hands wording) repaired to presenter gets the silent-presenter rule too.
+  const web2 = applyVideoQualityRules(ensureOnCameraCharacter(webDraft));
+  for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(web2.includes(rule), "web draft gets v3.1.4 rule");
+
+  const draft2 = buildLocalDraft({ product, character: v3Character, config: { duration: 30, format: "auto" }, template: {} });
+  for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(draft2.masterPrompt.includes(rule), "local draft gets v3.1.4 rule");
+
+  const html = read("src/sidepanel.html");
+  ok(/<option value="15">15 giây \(Ổn định nhất cho Grok\)<\/option>/.test(html), "15s labelled most stable for Grok");
+  ok(/<option value="30">30 giây<\/option>/.test(html), "30s option kept");
+}
+
 console.log("Character photos, presenter prompts, Grok repair and video-quality rules OK:", checks, "checks");
