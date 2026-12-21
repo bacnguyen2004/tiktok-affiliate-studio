@@ -1,0 +1,52 @@
+{
+  "types": [
+    {
+      "id": "saving",
+      "label": "Tiết kiệm",
+      "templates": [
+        "Muốn {category} vừa đẹp vừa tiết kiệm thì xem mẫu này nè!",
+        "Đừng bỏ tiền sai chỗ — xem {productShort} đã!"
+      ]
+    },
+    {
+      "id": "curious",
+      "label": "Tò mò",
+      "templates": [
+        "Chưa dùng mà đã muốn thử {productShort} rồi!",
+        "Nhìn cái này một cái là muốn biết bên trong thế nào!"
+      ]
+    },
+    {
+      "id": "benefit",
+      "label": "Công dụng",
+      "templates": [
+        "Một món {category} mà giải quyết đúng việc bạn đang cần!",
+        "{productShort} dùng được cho nhiều việc luôn đó!"
+      ]
+    },
+    {
+      "id": "problem",
+      "label": "Giải quyết vấn đề",
+      "templates": [
+        "Đang khổ vì {pain} thì xem cái này!",
+        "Bỏ công tìm lâu — đây là hướng xử lý gọn hơn."
+      ]
+    },
+    {
+      "id": "seasonal",
+      "label": "Theo mùa",
+      "templates": [
+        "Sắm đồ mùa này thì đừng bỏ qua {productShort} nha!",
+        "Đúng mùa {season} rồi — xem mẫu này trước khi hết hàng!"
+      ]
+    },
+    {
+      "id": "visual",
+      "label": "Hình ảnh",
+      "templates": [
+        "Nhìn kỹ thiết kế này đi, xinh thật sự!",
+        "Chi tiết này của {productShort} đáng xem chậm một chút!"
+      ]
+    }
+  ]
+}

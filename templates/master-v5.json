@@ -1,0 +1,30 @@
+{
+  "version": "5.0.0",
+  "note": "Paste full Master Prompt V5 sections here. Until then, prompt-engine uses built-in skeletons.",
+  "characterLock": "",
+  "environment": "Authentic Vietnamese home lifestyle setting that fits the product. Soft natural daylight. Lived-in UGC — not a studio backdrop. Vary set dressing across videos; keep one set consistent inside a single video.",
+  "environmentByCategory": {
+    "tet": "Tết gift table or festive shelf: warm lamp light, soft red-gold accents and mứt/lì xì blurred — product stays the hero.",
+    "kitchen": "Rotate cozy warm kitchen / modern dark kitchen / bright white island — window or under-cabinet light; utensils softly blurred.",
+    "household": "Lifestyle apartment living corner or pale wood shelf; soft daylight; tidy but real.",
+    "fashion": "Mirror / outfit-check corner or vanity desk; natural light.",
+    "beauty": "Bedroom vanity with soft bulbs or daylight makeup desk; mirror blurred behind.",
+    "general": "Home UGC corner matching the product; warm lamp or morning light; product large in frame."
+  },
+  "sections": {
+    "productIdentity": "",
+    "videoTimeline": "",
+    "physicalRealism": "",
+    "cameraAndEditing": "",
+    "audio": "",
+    "contentCompliance": ""
+  },
+  "defaults": {
+    "duration": 30,
+    "aspect": "9:16",
+    "voice": "south",
+    "noBgMusic": true,
+    "noAiSubtitles": true,
+    "noSpecificPrice": true
+  }
+}
