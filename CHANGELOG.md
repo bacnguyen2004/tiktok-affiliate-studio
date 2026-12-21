@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.2.0 — Chế độ 30 giây tách 2 cảnh × 15s (2026-12-21)
+
+- **Mới: `src/core/split-scenes.js`** — `splitPromptIntoTwoScenes()` tách bất kỳ Master Prompt V7 30 giây nào (API, ChatGPT Web hoặc đã lưu) thành 2 prompt Grok độc lập, mỗi prompt 15 giây:
+  - Đọc các cảnh trong VIDEO STORY và chia theo số tiếng đọc thực tế (tính cả mã model, số, đơn vị). Nếu chia theo cảnh nguyên mà một phần quá dài (> ~55 tiếng), điểm chia được dời tới dấu phẩy gần nhất để hai phần cân nhau.
+  - Mỗi phần là prompt 15 giây hoàn chỉnh (`Create a complete 15-second vertical 9:16...`), mốc thời gian cảnh được tính lại về 0–15 giây theo độ dài lời thoại.
+  - Luật nhiều cảnh `Use 3 to 4 clean shots...` được thay bằng: `SINGLE CONTINUOUS 15-SECOND SHOT — ONE steady camera angle only. ZERO internal scene cuts, ZERO transitions, ZERO crossfades, ZERO dissolves, ZERO ghost overlays.`
+  - Cảnh 2 có ghi chú: `Part 2 of 2 — keep the EXACT same room, tabletop, lighting, presenter face/outfit, and exact product model as Part 1.`
+  - Giữ nguyên PRODUCT REFERENCE, CHARACTER, ENVIRONMENT, AUDIO và các luật chống biến dạng, chống tự bay, không chỉ tay, không đứng hình cuối.
+- **Gửi Grok** (`src/background/grok.js`): nhận thêm `promptOverride`, `singleShot`, `scenePart`. Prompt một cú máy 15 giây không bị thêm luật 3–4 cảnh và không bị kéo lên 30 giây (`applyVideoQualityRules`, `fitGrokDuration`/`enforceGrokDuration`). Ảnh sản phẩm và ảnh nhân vật vẫn gửi như cũ.
+- **Giao diện**:
+  - Bước 3 có thêm lựa chọn thời lượng `30 giây — Tách 2 cảnh × 15s (Đẹp nhất cho Grok)`; khi tạo prompt vẫn gửi 30 giây cho backend.
+  - Dưới ô Master Prompt có mục `Tách 2 cảnh × 15s (= 30s)` hiện Cảnh 1 / Cảnh 2 kèm số tiếng đọc và nút Sao chép. Mục này tự cập nhật khi prompt thay đổi hoặc được tải, nên dự án 30 giây cũ cũng có ngay 2 cảnh.
+  - Bước 4 có hai nút `Gửi Cảnh 1 (15s) → Grok` và `Gửi Cảnh 2 (15s) → Grok`.
+- **Kiểm thử**: thêm `scripts/test-split-scenes.mjs`.
+
 ## 3.1.5 — Sửa video bị rút ngắn làm Grok đọc không kịp lời mời giỏ (2026-12-21)
 
 - **Nguyên nhân**: với lựa chọn 30 giây, thời lượng video được tính bằng số từ ÷ 4,1 (ví dụ 106 từ → 26 giây). Grok thực tế đọc tiếng Việt chỉ khoảng 3,6–3,7 tiếng/giây, và mã model, số, đơn vị được đọc thành nhiều tiếng (GD-ST20 ≈ 6, 1500W ≈ 5, 2,5 ≈ 3). Vì vậy kịch bản ~114 tiếng cần hơn 30 giây nhưng bị ép vào 26 giây, Grok bị cắt giữa câu và mất lời mời giỏ.
