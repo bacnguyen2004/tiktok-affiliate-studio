@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.5.0 — GPT API Director Mode: GPT tự đạo diễn 2–4 cảnh với prompt Grok ngắn, tích cực (2026-12-21)
+
+- **Mới: chế độ "GPT tự đạo diễn — Linh hoạt 2–4 cảnh (Khuyên dùng)"** (gpt-director), nằm đầu danh sách thời lượng ở Bước 3.
+  - Khi bấm Tạo Prompt, OpenAI API (model đã cấu hình, mặc định gpt-6.2-sol) đóng vai đạo diễn video affiliate TikTok Shop: tự chọn 2, 3 hoặc 4 cảnh theo tính năng thật của sản phẩm, xen kẽ cảnh nhân vật và cảnh cận sản phẩm, giọng an toàn kiểu @linatran121 ("em" / "các bác" / "anh em"), có hook tự nhiên, bằng chứng sản phẩm thật và lời mời giỏ hàng ấm áp. Không đọc mã SKU/model, không đếm ngược hay khan hiếm giả, không hứa freeship chưa xác minh.
+  - GPT trả JSON (rationale, caption, environment, scenes). File mới src/core/director-scenes.js đọc được cả JSON thô lẫn khối JSON có hàng rào markdown, sửa dấu phẩy thừa, đưa số cảnh về 2–4, tính âm tiết và số giây từng cảnh (6–15 giây), và đánh dấu cảnh cận SP không gửi ảnh nhân vật.
+  - Mỗi cảnh thành một prompt Grok ngắn, chỉ mô tả tích cực (không còn danh sách luật phủ định dài): dòng thời lượng 9:16 một cú máy, bối cảnh chung + hình ảnh cảnh, một câu giữ liên tục từ Cảnh 1 (từ cảnh 2), và dòng âm thanh giọng nữ miền Nam với đúng lời thoại.
+  - Dự án cũ đã có Master Prompt V7 mà chưa tạo lại: chế độ này tự suy ra 2–3 cảnh ngắn từ Master Prompt để giao diện và nút gửi vẫn dùng được ngay.
+  - directorScenes và directorRationale được lưu vào dự án nên vẫn còn sau khi tải lại. Tạo lại bằng V7 hoặc lấy prompt từ ChatGPT Web sẽ xoá kế hoạch đạo diễn cũ.
+- **Giao diện**:
+  - Khung "Lời thoại tiếng Việt" hiện huy hiệu dạng "GPT đạo diễn 3 cảnh · … âm tiết · Tổng ~…s (…s + …s)", một dòng lý do của GPT nếu có, và 2–4 khối cảnh kèm nhãn "Nhân vật" hoặc "Cận SP · chỉ gửi ảnh SP", số giây, số âm tiết và lời thoại.
+  - Ngăn kỹ thuật thu gọn hiện prompt Grok ngắn của từng cảnh, kèm số từ và nút sao chép.
+  - Bước 4 có thanh grok-director-scene-bar với 2–4 nút, ví dụ "Gửi Cảnh 1 (9s · Mở hook) → Grok". Mỗi nút gửi prompt ngắn của cảnh đó nguyên văn (compactDirectorPrompt: true), không bị thêm luật chất lượng, sửa nhân vật hay kéo thời lượng; cảnh cận SP chỉ gửi ảnh sản phẩm.
+- **Kiểm thử**: thêm scripts/test-director-scenes.mjs (kèm scripts/fixtures/kettle30.txt).
+
+
 ## 3.4.0 — Tự tính số giây từng cảnh theo lời thoại + tab Prompt gọn 2 tầng (2026-12-21)
 
 - **Mới: chế độ `Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)`** (`auto-split3`), nằm đầu danh sách thời lượng và là mặc định khi chưa từng chọn chế độ nào. Khi tạo prompt, backend vẫn nhận 30 giây làm mục tiêu.

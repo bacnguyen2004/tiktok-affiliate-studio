@@ -7,6 +7,7 @@ import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateCha
 import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
+import { buildCompactScenesFromMasterPrompt } from "../core/director-scenes.js";
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -55,6 +56,7 @@ function showGrokResult(title, detail, tone = "info") {
 
 export function initVideoPanel() {
   onStateChange(() => {
+    refreshDirectorSendBar();
     renderVideoPanel();
   });
 
@@ -283,4 +285,112 @@ export function initSplitSceneSendButtons() {
   $("btn-send-grok-scene1-10s")?.addEventListener("click", () => sendTenSecondSceneToGrok(1, "btn-send-grok-scene1-10s"));
   $("btn-send-grok-scene2-10s")?.addEventListener("click", () => sendTenSecondSceneToGrok(2, "btn-send-grok-scene2-10s"));
   $("btn-send-grok-scene3-10s")?.addEventListener("click", () => sendTenSecondSceneToGrok(3, "btn-send-grok-scene3-10s"));
+}
+
+// v3.5.0: GPT Director — dynamic N send buttons (2–4 scenes) with compact positive prompts.
+function directorModeOn() {
+  return $("select-duration")?.value === "gpt-director";
+}
+
+function directorPlanForVideo() {
+  const p = state.currentProject;
+  const saved = Array.isArray(p?.directorScenes) ? p.directorScenes.filter((sc) => sc && sc.grokPrompt) : [];
+  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") return { ok: true, scenes: saved, source: "gpt" };
+  const masterPrompt = currentMasterPromptText();
+  if (!masterPrompt) return { ok: false, scenes: [] };
+  const hasCharacter = !p?.characterDisabled && extractCharacterPhotos(activeCharacter()).length > 0;
+  const fb = buildCompactScenesFromMasterPrompt(masterPrompt, { hasCharacter });
+  return { ok: !!fb.ok, scenes: fb.scenes || [], source: "fallback" };
+}
+
+export function refreshDirectorSendBar() {
+  const bar = $("grok-director-scene-bar");
+  const note = $("grok-director-send-note");
+  if (!bar) return;
+  const on = directorModeOn();
+  bar.classList.toggle("hidden", !on);
+  note?.classList.toggle("hidden", !on);
+  if (!on) return;
+  for (const id of ["grok-split-send-bar", "grok-split-send-note", "grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.add("hidden");
+  const plan = directorPlanForVideo();
+  bar.textContent = "";
+  if (!plan.ok || !plan.scenes.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted-xs";
+    empty.textContent = "Chưa có cảnh đạo diễn. Tạo Prompt ở Bước 3 với chế độ GPT tự đạo diễn.";
+    bar.appendChild(empty);
+    return;
+  }
+  for (const sc of plan.scenes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-sm director-send-btn";
+    btn.dataset.scene = String(sc.index);
+    const tag = sc.label || (sc.role === "closeup" ? "Cận SP" : "Nhân vật");
+    btn.textContent = "Gửi Cảnh " + sc.index + " (" + sc.durationSec + "s · " + tag + ") → Grok";
+    btn.addEventListener("click", () => sendDirectorSceneToGrok(sc.index, btn));
+    bar.appendChild(btn);
+  }
+  if (note) {
+    const secs = plan.scenes.map((sc) => sc.durationSec + "s");
+    note.textContent = "Chế độ GPT tự đạo diễn: " + plan.scenes.length + " cảnh, mỗi cảnh là 1 prompt ngắn gửi riêng. Tổng ~"
+      + plan.scenes.reduce((a, sc) => a + sc.durationSec, 0) + "s (" + secs.join(" + ") + "). Cảnh cận SP chỉ gửi ảnh sản phẩm.";
+  }
+}
+
+async function sendDirectorSceneToGrok(index, btn) {
+  const p = state.currentProject;
+  if (!p?.productId) {
+    setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
+    return;
+  }
+  const selectedImages = p.selectedImages || [];
+  if (!selectedImages.length) {
+    setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
+    return;
+  }
+  const plan = directorPlanForVideo();
+  const scene = plan.scenes.find((sc) => sc.index === index);
+  if (!scene?.grokPrompt) {
+    setBanner("Chưa có prompt đạo diễn cho Cảnh " + index + ".", "warning");
+    return;
+  }
+  const includeCharacterPhotos = scene.includeCharacterPhotos === true;
+  const characterDataUrls = includeCharacterPhotos ? extractCharacterPhotos(activeCharacter()) : [];
+  if (btn) btn.disabled = true;
+  setBanner("Đang gửi Cảnh " + index + " (" + scene.durationSec + "s, prompt ngắn) sang Grok với " + selectedImages.length + " ảnh SP"
+    + (characterDataUrls.length ? " + " + characterDataUrls.length + " ảnh NV" : includeCharacterPhotos ? "" : " (không gửi ảnh nhân vật)") + "...", "info");
+  try {
+    const res = await sendBg({
+      type: "PREPARE_GROK",
+      productId: p.productId,
+      fetchId: p.fetchId,
+      masterPrompt: currentMasterPromptText(),
+      promptOverride: scene.grokPrompt,
+      compactDirectorPrompt: true,
+      singleShot: true,
+      scenePart: index,
+      sceneCount: plan.scenes.length,
+      sceneDuration: scene.durationSec,
+      duration: 15,
+      includeCharacterPhotos,
+      skipCharacterPhotos: !includeCharacterPhotos,
+      caption: $("textarea-caption")?.value?.trim() || "",
+      sourceImageUrls: selectedImages,
+      characterDataUrls,
+      format: $("select-format")?.value || "auto",
+      manual: true,
+    });
+    if (!res?.ok) {
+      setBanner(res?.error || "Không gửi được Cảnh " + index + " sang Grok.", "error");
+      showGrokResult("Không thể gửi Cảnh " + index, res?.error || "Lỗi không xác định.", "error");
+      return;
+    }
+    const sent = !!res.fill?.sent;
+    const tone = sent ? "success" : (res.warning || res.fill?.error ? "warning" : "info");
+    setBanner(res.message || "Đã xử lý Cảnh " + index + ".", tone);
+    showGrokResult(sent ? "Đã gửi Cảnh " + index + " (" + scene.durationSec + "s) vào Grok / Muse" : "Cần kiểm tra Cảnh " + index + " trên tab Grok", res.message || "", tone);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }

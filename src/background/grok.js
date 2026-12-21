@@ -106,14 +106,19 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       || isHandsOnlyCloseupPrompt(promptText);
     const characterDataUrls = faceless || skipCharacterPhotos ? [] : fromPanel.length ? fromPanel : storedCharacterUrls;
     // v3.1.3: repair faceless wording for ChatGPT Web drafts too when a character photo is attached.
+    const beforeCharacterRepair = promptText;
     if (characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
+    // v3.5.0: compact GPT Director prompts are sent exactly as written.
+    if (msg.compactDirectorPrompt === true && override) promptText = beforeCharacterRepair;
     const singleShot = msg.singleShot === true || isSingleShotPrompt(promptText);
-    promptText = applyVideoQualityRules(promptText);
-    if (singleShot && !isSingleShotPrompt(promptText)) promptText = promptText.replace(/\s+$/, "") + "\n" + SINGLE_SHOT_RULE;
+    // v3.5.0: GPT Director compact prompts are already short and positive — send them verbatim.
+    const compactDirector = msg.compactDirectorPrompt === true && !!override;
+    if (!compactDirector) promptText = applyVideoQualityRules(promptText);
+    if (!compactDirector && singleShot && !isSingleShotPrompt(promptText)) promptText = promptText.replace(/\s+$/, "") + "\n" + SINGLE_SHOT_RULE;
     // v3.1.5: a 30s-preset prompt shrunk to 16–29s is stretched back to 30s when Grok needs >= 25s to read it.
     {
       const preset = singleShot || Number(pack?.requestedDuration ?? msg.duration ?? 30) === 15 ? 15 : 30;
-      const fitted = fitGrokDuration(promptText, { preset });
+      const fitted = compactDirector ? promptText : fitGrokDuration(promptText, { preset });
       if (fitted !== promptText) {
         log(`[grok] duration fit for ${project.productId}: stretched to 30s for Grok speaking pace`);
         promptText = fitted;

@@ -14,6 +14,7 @@ import { sleep, waitTabComplete, openOrReuseTikTokTab, showTab, openExactGrok, o
 import { bytesToBase64, imageForModel, shrinkImageBlob, packChatGptImages, downloadUrl, downloadText, saveSelectedPack } from "./background/images.js";
 import { createGrokHandlers, projectCharacter } from "./background/grok.js";
 import { extractCharacterPhotos } from "./core/character-photos.js";
+import { buildDirectorPrompts, parseAndNormalizeDirectorResponse } from "./core/director-scenes.js";
 import { narrationRisk, readTimelineSpeech } from "./core/sales-voice.js";
 import { buildLocalDraft, loadMasterTemplate } from "./core/prompt-engine.js";
 import { suggestSelectedImages, resolveProductImageUrls } from "./core/image-filter.js";
@@ -488,6 +489,77 @@ function directionPreview(body) {
   };
 }
 
+/** v3.5.0 GPT Director: one API call plans 2-4 compact scenes. */
+async function generateDirectorPack(msg, apiKey, project, product) {
+  if (msg.fetchId && msg.fetchId !== project.fetchId) return { ok: false, error: "Sản phẩm đã thay đổi. Mở lại trong Lịch sử." };
+  const urls = (msg.imageUrls || project.selectedImages || []).filter(Boolean).slice(0, 6);
+  if (!urls.length) return { ok: false, error: "Chọn ít nhất 1 ảnh sản phẩm trước." };
+  const warnings = [];
+  const cost = { input: 0, output: 0, usd: 0, stages: {} };
+  try {
+    const storedModel = (await chrome.storage.local.get("openaiModel")).openaiModel;
+    const context = await generationContext(msg, project, product, storedModel);
+    const hasCharacter = !!context.character?.images?.length;
+    const sendImages = msg.sendImages !== false && msg.writerPhotos !== false;
+    const images = sendImages ? await Promise.all(urls.map(async (url) => {
+      try { return { dataUrl: await imageForModel(url) }; } catch (e) {
+        warnings.push("Ảnh không tải được (" + e.message + "). Gửi link gốc.");
+        return { url };
+      }
+    })) : [];
+    const model = normalizeModel(msg.model || storedModel);
+    const body = buildDirectorPrompts(product, {
+      model, images, sendImages, hasCharacter, environment: context.settings?.environment || "",
+    });
+    if (msg.requestId) chrome.runtime.sendMessage({ type: "GENERATION_PROGRESS", requestId: msg.requestId, stage: "director" }).catch(() => {});
+    log("[gpt] director start " + project.productId + " model=" + model + " images=" + images.length);
+    const replyText = await requestStage(body, apiKey, cost, "director");
+    const plan = parseAndNormalizeDirectorResponse(replyText.text, { productName: product.title || "", hasCharacter });
+    if (!plan.ok) throw new Error(plan.error || "GPT không trả kế hoạch cảnh hợp lệ.");
+    const masterPrompt = plan.masterSummary;
+    const caption = plan.caption || project.prompts?.localDraft?.caption || "";
+    const latest = await getProject(project.productId);
+    if (!latest || latest.fetchId !== project.fetchId) throw new Error("Sản phẩm đã thay đổi khi tạo nội dung. Hãy mở lại sản phẩm.");
+    const prompts = {
+      ...(latest.prompts || {}),
+      localDraft: {
+        ...(latest.prompts?.localDraft || {}),
+        variant: 1,
+        duration: plan.totalDurationSec,
+        masterPrompt,
+        caption,
+        source: "gpt_director",
+      },
+    };
+    const saved = await setProjectStatus(project.productId, ProjectStatus.PROMPT_READY, {
+      prompts,
+      directorScenes: plan.scenes,
+      directorRationale: plan.rationale,
+      directorEnvironment: plan.environment,
+      directorMode: "gpt-director",
+    });
+    log("[gpt] director " + project.productId + " scenes=" + plan.scenes.length + " total=" + plan.totalDurationSec + "s in=" + cost.input + " out=" + cost.output);
+    return {
+      ok: true,
+      project: saved,
+      prompt: masterPrompt,
+      masterPrompt,
+      caption,
+      directorScenes: plan.scenes,
+      directorRationale: plan.rationale,
+      model: replyText.model || model,
+      usage: cost,
+      warnings,
+      productImageCount: images.length,
+      imageCount: images.length,
+    };
+  } catch (error) {
+    const message = safePackError(error?.message || error);
+    log("[gpt] director failed " + project.productId + ": " + message);
+    return { ok: false, error: "GPT đạo diễn gặp lỗi. " + message, stage: "director", usage: cost };
+  }
+}
+
 async function generatePackLocked(msg) {
   const stored = await chrome.storage.local.get(["openaiApiKey", "openaiModel"]);
   const apiKey = String(stored.openaiApiKey || "").trim();
@@ -495,6 +567,9 @@ async function generatePackLocked(msg) {
   const project = await getProject(msg.productId);
   if (!project?.product) return { ok: false, error: "Chưa có sản phẩm trong dự án." };
   const product = { ...project.product, productId: project.productId };
+  if (msg.durationMode === "gpt-director" || msg.directorMode === true) {
+    return generateDirectorPack(msg, apiKey, project, product);
+  }
   if (msg.priceMode === "exact_price" && !msg.usePagePrice && product.skus?.length > 1 && (msg.skuIndex === "" || msg.skuIndex == null)) {
     return { ok: false, error: "Chọn đúng SKU muốn nói giá trước khi tạo nội dung." };
   }
@@ -697,7 +772,7 @@ async function generatePackLocked(msg) {
       resumeUntil = 0;
       throw new Error("Sản phẩm đã thay đổi khi tạo nội dung. Hãy mở lại sản phẩm.");
     }
-    const saved = await setProjectStatus(project.productId, ProjectStatus.PROMPT_READY, { prompts });
+    const saved = await setProjectStatus(project.productId, ProjectStatus.PROMPT_READY, { prompts, directorScenes: null, directorRationale: "", directorMode: "" });
     await chrome.storage.session.remove(cacheKey).catch(() => {});
     log(`[gpt] pack ${project.productId} writer-only productImages=${productImageCount} characterImages=${characterImageCount} in=${cost.input} out=${cost.output}`);
     if (!msg.silent) await telegram.notifyPromptReady(saved).catch((e) => log(`[telegram] ${e.message}`));
@@ -1602,6 +1677,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           caption: "",
         },
       },
+      directorScenes: null,
+      directorRationale: "",
+      directorMode: "",
     });
     await appendStudioLog(`Đã lưu Master Prompt · ${prompt.length} ký tự`, "ok");
     return prompt;

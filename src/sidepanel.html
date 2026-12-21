@@ -198,6 +198,7 @@
             <div class="field-group">
               <label for="select-duration">Thời lượng</label>
               <select id="select-duration">
+                <option value="gpt-director">GPT tự đạo diễn — Linh hoạt 2–4 cảnh (Khuyên dùng)</option>
                 <option value="auto-split3">Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)</option>
                 <option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>
                 <option value="30">30 giây</option>
@@ -279,6 +280,7 @@
 
           <textarea id="textarea-master-prompt" rows="10" placeholder="Master Prompt V7 sẽ hiển thị tại đây. Bạn có thể chỉnh sửa trực tiếp rồi bấm Lưu."></textarea>
 
+          <div id="director-scenes-drawer" class="split-box space-top"></div>
           <details id="split-scenes-box" class="split-box space-top" open>
             <summary class="split-summary">
               <span id="split-scenes-title">Tách 2 cảnh × 15s (= 30s)</span>
@@ -355,6 +357,8 @@
             <button id="btn-send-grok-scene2" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (15s) → Grok</button>
           </div>
           <p id="grok-split-send-note" class="muted-xs split-send-note">Chế độ 2 cảnh × 15s: gửi từng cảnh, mỗi cảnh là 1 cú máy 15 giây liên tục.</p>
+          <div id="grok-director-scene-bar" class="split-send-bar split-send-bar-director space-top-sm hidden"></div>
+          <p id="grok-director-send-note" class="muted-xs split-send-note hidden">Chế độ GPT tự đạo diễn: gửi từng cảnh, mỗi cảnh là 1 prompt ngắn, tích cực.</p>
           <div id="grok-split3-send-bar" class="split-send-bar split-send-bar-3 space-top-sm hidden">
             <button id="btn-send-grok-scene1-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (10s · Hook) → Grok</button>
             <button id="btn-send-grok-scene2-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (10s · Cận SP) → Grok</button>

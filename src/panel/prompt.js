@@ -3,11 +3,12 @@
  */
 
 import { $, setBanner, showToast } from "./dom.js";
-import { refreshTenSecondSendLabels } from "./video.js";
+import { refreshTenSecondSendLabels, refreshDirectorSendBar } from "./video.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes, extractVoiceoverPreview } from "../core/split-scenes.js";
+import { buildCompactScenesFromMasterPrompt } from "../core/director-scenes.js";
 
 /** v3.2.0: "30-split" generates a normal 30s prompt and shows the 2 × 15s split view. */
 export function selectedDurationSeconds() {
@@ -28,6 +29,149 @@ export function splitThreeModeSelected() {
 export function autoSplitThreeSelected() {
   return $("select-duration")?.value === "auto-split3";
 }
+/** v3.5.0: GPT Director plans 2–4 compact scenes. */
+export function directorModeSelected() {
+  return $("select-duration")?.value === "gpt-director";
+}
+
+function projectHasCharacter() {
+  const p = state.currentProject;
+  if (p?.characterDisabled) return false;
+  return extractCharacterPhotos(activeCharacter()).length > 0;
+}
+
+/** Saved GPT director scenes for this project, else compact scenes derived from the current Master Prompt. */
+export function currentDirectorPlan() {
+  const p = state.currentProject;
+  const saved = Array.isArray(p?.directorScenes) ? p.directorScenes.filter((sc) => sc && sc.grokPrompt) : [];
+  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") {
+    return { ok: true, source: "gpt", rationale: p.directorRationale || "", scenes: saved };
+  }
+  const text = $("textarea-master-prompt")?.value?.trim() || "";
+  if (!text) return { ok: false, source: "", rationale: "", scenes: [] };
+  const fb = buildCompactScenesFromMasterPrompt(text, { hasCharacter: projectHasCharacter() });
+  return { ok: !!fb.ok, source: "fallback", rationale: "", scenes: fb.scenes || [] };
+}
+
+function directorRoleTag(scene) {
+  return scene.role === "presenter" && scene.includeCharacterPhotos !== false ? "Nhân vật" : "Cận SP · chỉ gửi ảnh SP";
+}
+
+function directorBadgeText(plan) {
+  const sc = plan.scenes;
+  const totalSyl = sc.reduce((a, x) => a + (x.syllables || 0), 0);
+  const totalSec = sc.reduce((a, x) => a + (x.durationSec || 0), 0);
+  const who = plan.source === "gpt" ? "GPT đạo diễn" : "Đạo diễn từ Master Prompt";
+  return who + " " + sc.length + " cảnh · " + totalSyl + " âm tiết · Tổng ~" + totalSec + "s (" + sc.map((x) => x.durationSec + "s").join(" + ") + ")";
+}
+
+let lastDirectorVoiceText = "";
+
+function renderDirectorVoicePreview() {
+  const body = $("voice-preview-body");
+  const badge = $("voice-preview-badge");
+  if (!body) return;
+  const plan = currentDirectorPlan();
+  body.textContent = "";
+  lastDirectorVoiceText = "";
+  if (!plan.ok || !plan.scenes.length) {
+    const p = document.createElement("p");
+    p.id = "voice-preview-empty";
+    p.className = "muted-xs";
+    p.textContent = "Chưa có kịch bản — bấm Tạo Prompt để GPT tự đạo diễn 2–4 cảnh.";
+    body.appendChild(p);
+    if (badge) { badge.textContent = "0 âm tiết"; badge.className = "chip"; }
+    return;
+  }
+  if (badge) { badge.textContent = directorBadgeText(plan); badge.className = "chip chip-success"; }
+  if (plan.rationale) {
+    const r = document.createElement("p");
+    r.className = "director-rationale";
+    r.textContent = plan.rationale;
+    body.appendChild(r);
+  }
+  const lines = [];
+  for (const sc of plan.scenes) {
+    const wrap = document.createElement("div");
+    wrap.className = "director-scene-block";
+    const head = document.createElement("div");
+    head.className = "director-scene-head";
+    const title = document.createElement("span");
+    title.className = "director-scene-title";
+    title.textContent = "Cảnh " + sc.index + " · " + sc.durationSec + "s · " + (sc.label || "");
+    const role = document.createElement("span");
+    role.className = "chip director-role" + (sc.includeCharacterPhotos ? " chip-accent" : "");
+    role.textContent = directorRoleTag(sc);
+    const syl = document.createElement("span");
+    syl.className = (sc.syllables || 0) > 48 ? "chip chip-warn" : "chip chip-success";
+    syl.textContent = (sc.syllables || 0) + " âm tiết";
+    head.append(title, role, syl);
+    const d = document.createElement("div");
+    d.className = "director-dialogue";
+    d.textContent = sc.dialogue || "";
+    wrap.append(head, d);
+    body.appendChild(wrap);
+    lines.push("Cảnh " + sc.index + " (" + sc.durationSec + "s): " + (sc.dialogue || ""));
+  }
+  lastDirectorVoiceText = lines.join("\n");
+}
+
+function renderDirectorDrawer() {
+  const on = directorModeSelected();
+  const splitBox = $("split-scenes-box");
+  let host = document.getElementById("director-scenes-drawer");
+  if (!on) {
+    host?.remove();
+    return;
+  }
+  if (!host && splitBox) {
+    host = document.createElement("div");
+    host.id = "director-scenes-drawer";
+    host.className = "split-box space-top";
+    splitBox.parentNode.insertBefore(host, splitBox);
+  }
+  if (!host) return;
+  splitBox?.classList.add("hidden");
+  host.textContent = "";
+  const plan = currentDirectorPlan();
+  const head = document.createElement("div");
+  head.className = "split-scene-head";
+  const t = document.createElement("span");
+  t.className = "split-scene-title";
+  t.textContent = "Prompt Grok ngắn gọn từng cảnh — GPT đạo diễn";
+  const b = document.createElement("span");
+  b.className = plan.ok ? "chip chip-accent" : "chip";
+  b.textContent = plan.ok ? plan.scenes.length + " cảnh" : "Chưa có";
+  head.append(t, b);
+  host.appendChild(head);
+  for (const sc of plan.scenes) {
+    const card = document.createElement("div");
+    card.className = "director-scene-block";
+    const h = document.createElement("div");
+    h.className = "director-scene-head split-scene-head";
+    const title = document.createElement("span");
+    title.className = "director-scene-title split-scene-title";
+    title.textContent = "Cảnh " + sc.index + " · " + sc.durationSec + "s · " + (sc.label || "");
+    const wc = document.createElement("span");
+    wc.className = "chip chip-success";
+    const words = String(sc.grokPrompt || "").split(/\s+/).filter(Boolean).length;
+    wc.textContent = words + " từ";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn btn-ghost btn-sm director-copy-btn";
+    copy.textContent = "Sao chép Cảnh " + sc.index;
+    copy.dataset.scene = String(sc.index);
+    h.append(title, wc, copy);
+    const ta = document.createElement("textarea");
+    ta.className = "split-text director-prompt-text";
+    ta.rows = 6;
+    ta.readOnly = true;
+    ta.value = sc.grokPrompt || "";
+    card.append(h, ta);
+    host.appendChild(card);
+  }
+}
+
 
 const ROLE_TITLES_10 = [
   "Cảnh 1 · 10s · Nhân vật mở hook",
@@ -112,11 +256,19 @@ export function refreshSplitScenes() {
   refreshSplitSendBars();
   refreshVoiceoverPreview();
   refreshTenSecondSendLabels();
+  if (directorModeSelected()) renderDirectorVoicePreview();
+  else $("split-scenes-box")?.classList.remove("hidden");
+  renderDirectorDrawer();
+  refreshDirectorSendBar();
   return r;
 }
 
 /** Show the matching Grok send buttons in Step 4. */
 export function refreshSplitSendBars() {
+  if (directorModeSelected()) {
+    for (const id of ["grok-split-send-bar", "grok-split-send-note", "grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.add("hidden");
+    return;
+  }
   const three = splitThreeModeSelected();
   for (const id of ["grok-split-send-bar", "grok-split-send-note"]) $(id)?.classList.toggle("hidden", three);
   for (const id of ["grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.toggle("hidden", !three);
@@ -148,7 +300,7 @@ let lastVoicePreview = null;
 
 function currentDurationMode() {
   const v = $("select-duration")?.value;
-  return ["auto-split3", "30-split3", "30-split", "15", "30"].includes(v) ? v : "30";
+  return ["gpt-director", "auto-split3", "30-split3", "30-split", "15", "30"].includes(v) ? v : "30";
 }
 
 export function refreshVoiceoverPreview() {
@@ -221,6 +373,13 @@ export function refreshVoiceoverPreview() {
 }
 
 async function copyVoiceover() {
+  if (directorModeSelected()) {
+    renderDirectorVoicePreview();
+    if (!lastDirectorVoiceText) { showToast("Chưa có lời thoại để sao chép.", "warning"); return; }
+    try { await navigator.clipboard.writeText(lastDirectorVoiceText); showToast("Đã sao chép lời thoại tiếng Việt!", "success"); }
+    catch { setBanner("Không sao chép được tự động. Hãy bôi đen lời thoại và nhấn Ctrl+C.", "warning"); }
+    return;
+  }
   const pv = refreshVoiceoverPreview();
   if (!pv || pv.empty || !pv.fullText) {
     showToast("Chưa có lời thoại để sao chép.", "warning");
@@ -255,6 +414,7 @@ function renderPromptFields() {
       panel: "Chỉnh tay",
       saved_prompt: "Prompt đã lưu",
       clipboard: "Clipboard",
+      gpt_director: "GPT đạo diễn",
     };
     badge.textContent = labels[src] || (taPrompt?.value?.trim() ? "Đã có Prompt" : "Chưa có");
     badge.className = taPrompt?.value?.trim() ? "chip chip-success" : "chip";
@@ -357,13 +517,22 @@ export function initPromptPanel() {
       const sel = $("select-duration");
       if (!sel) return;
       const choice = stored?.splitScenesChoice;
-      if (["auto-split3", "30-split3", "30-split", "30", "15"].includes(choice)) sel.value = choice;
+      if (["gpt-director", "auto-split3", "30-split3", "30-split", "30", "15"].includes(choice)) sel.value = choice;
       else if (stored?.splitScenesMode) sel.value = "30-split";
       else if (sel.value !== "15") sel.value = "auto-split3";
       refreshSplitScenes();
     });
   } catch { /* ignore */ }
 
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target?.closest?.(".director-copy-btn");
+    if (!btn) return;
+    const idx = Number(btn.dataset.scene);
+    const sc = currentDirectorPlan().scenes.find((x) => x.index === idx);
+    if (!sc?.grokPrompt) { showToast("Chưa có prompt cảnh này.", "warning"); return; }
+    try { await navigator.clipboard.writeText(sc.grokPrompt); showToast("Đã sao chép prompt Cảnh " + idx + "!", "success"); }
+    catch { setBanner("Không sao chép được tự động.", "warning"); }
+  });
   $("btn-copy-scene1")?.addEventListener("click", () => copyScene(1));
   $("btn-copy-scene2")?.addEventListener("click", () => copyScene(2));
   $("btn-copy-scene3")?.addEventListener("click", () => copyScene(3));
@@ -389,6 +558,8 @@ export function initPromptPanel() {
         model: state.settings.openaiModel,
         sendImages: state.settings.sendImagesApi,
         ...opts,
+        durationMode: $("select-duration")?.value || "",
+        directorMode: directorModeSelected(),
         character: promptCharacterPayload(),
       });
       if (!res?.ok) {
@@ -398,6 +569,9 @@ export function initPromptPanel() {
       const taPrompt = $("textarea-master-prompt");
       const taCaption = $("textarea-caption");
       if (taPrompt && res.masterPrompt) taPrompt.value = res.masterPrompt;
+      if (Array.isArray(res.directorScenes) && state.currentProject) {
+        state.currentProject = { ...state.currentProject, directorScenes: res.directorScenes, directorRationale: res.directorRationale || "" };
+      }
       if (taCaption && res.caption) taCaption.value = res.caption;
       const usageEl = $("api-usage-line");
       if (usageEl) {
@@ -411,7 +585,7 @@ export function initPromptPanel() {
       notifyStateChange();
       const hasWarn = Array.isArray(res.warnings) && res.warnings.length > 0;
       setBanner(
-        hasWarn ? `Đã tạo Master Prompt V7 (Lưu ý: ${res.warnings[0]})` : "Đã tạo Master Prompt V7 bằng OpenAI API!",
+        Array.isArray(res.directorScenes) ? "GPT đã đạo diễn " + res.directorScenes.length + " cảnh!" : hasWarn ? `Đã tạo Master Prompt V7 (Lưu ý: ${res.warnings[0]})` : "Đã tạo Master Prompt V7 bằng OpenAI API!",
         hasWarn ? "warning" : "success",
       );
     } finally {
