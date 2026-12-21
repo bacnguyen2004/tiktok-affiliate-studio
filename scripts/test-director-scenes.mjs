@@ -87,7 +87,7 @@ for (const n of [2, 3, 4]) {
   ok(r.masterSummary.includes("GPT đạo diễn · " + n + " clip Grok · " + (2 * n) + " góc quay"), "master summary header");
 }
 ok(parseAndNormalizeDirectorResponse(JSON.stringify(mk(1)), {}).scenes.length === 2, "1 scene is expanded to 2");
-ok(parseAndNormalizeDirectorResponse(JSON.stringify(mk(5)), {}).scenes.length === 4, "5 scenes are merged down to 4");
+ok(parseAndNormalizeDirectorResponse(JSON.stringify(mk(5)), {}).scenes.length === 5, "v3.7.2: 5 scenes are kept (max 5 clips)");
 const faceless = parseAndNormalizeDirectorResponse(JSON.stringify(mk(3)), { hasCharacter: false });
 ok(faceless.scenes.every((s) => s.role === "closeup" && s.includeCharacterPhotos === false), "no character → close-up scenes without character photos");
 ok(parseAndNormalizeDirectorResponse("xin chào", {}).ok === false, "invalid JSON returns ok:false");
@@ -128,10 +128,10 @@ ok(!/withClipShots/.test(read("src/panel/state.js")), "panel does not reapply th
 // 6. v3.7.0 multi-shot Director: 2–4 Grok clips, usually 2 shots per clip, 3–8 shots total, ~3.8–4.2 syl/s.
 {
   const sys2 = buildDirectorPrompts({ title: "Ấm" }, { hasCharacter: true }).input[0].content[0].text;
-  for (const needle of ["GROK CLIPS", "VISUAL SHOTS", "shots", "timeRange", "subject", "actionVi", "hard cut", "3.8-4.2", "55-65 syllables", "75-85 syllables", "85-100 syllables", "105-125 syllables", "opening shot only", "product alone", "vừa xinh vừa tiện", "Southern Vietnamese female", "grokPrompt", "80-130"]) {
+  for (const needle of ["GROK CLIPS", "VISUAL SHOTS", "shots", "timeRange", "subject", "actionVi", "hard cut", "3.8-4.2", "VOICEOVER FIRST", "85-125 syllables", "opening shot only", "product alone", "vừa xinh vừa tiện", "Southern Vietnamese female", "grokPrompt", "80-130"]) {
     ok(sys2.includes(needle), "v3.7 system prompt mentions " + needle);
   }
-  ok(/2 to 4 separate video generations/.test(sys2) && /usually 2 distinct shots per Grok clip/.test(sys2), "system prompt separates Grok clips from visual shots");
+  ok(/STEP 2 - SPLIT THE FINISHED VOICEOVER INTO GROK CLIPS/.test(sys2) && /STEP 3 - DESIGN THE VISUAL SHOTS/.test(sys2), "v3.7.2: system prompt separates Grok clips from visual shots, after the voiceover");
   ok(normalizeDirectorPlan === parseAndNormalizeDirectorResponse, "normalizeDirectorPlan alias");
 
   // Clip duration: ~3.9 syl/s + 0.4s tail, clamped 6–12s.
@@ -258,6 +258,6 @@ ok(videoJs.includes("compactDirectorPrompt: true") && videoJs.includes("skipChar
 const bg = read("src/background.js");
 ok(bg.includes('msg.durationMode === "gpt-director" || msg.directorMode === true'), "GENERATE_PACK branches to director mode");
 ok(bg.includes("directorScenes: plan.scenes") && bg.includes("directorRationale: plan.rationale"), "director scenes saved on the project");
-ok(JSON.parse(read("manifest.json")).version === "3.7.1" && JSON.parse(read("package.json")).version === "3.7.1", "version 3.7.1");
+ok(JSON.parse(read("manifest.json")).version === "3.7.2" && JSON.parse(read("package.json")).version === "3.7.2", "version 3.7.2");
 
 console.log("GPT Director scenes passed: " + checks + " checks.");

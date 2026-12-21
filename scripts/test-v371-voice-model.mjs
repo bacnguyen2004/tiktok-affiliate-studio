@@ -60,7 +60,7 @@ ok((await migrateOpenAIModel(st)) === "gpt-5.4" && st.data.openaiModel === "gpt-
 const bg = read("src/background.js");
 ok(bg.includes('from "./core/openai-model.js"') && bg.includes("const storedModel = await migrateOpenAIModel();"), "background director call uses migrated model");
 ok(read("src/panel/settings.js").includes("await migrateOpenAIModel()"), "settings panel migrates on load");
-ok(JSON.parse(read("manifest.json")).version === "3.7.1" && JSON.parse(read("package.json")).version === "3.7.1", "version 3.7.1");
-ok(read("CHANGELOG.md").includes("## 3.7.1"), "changelog has 3.7.1");
+ok(JSON.parse(read("manifest.json")).version === "3.7.2" && JSON.parse(read("package.json")).version === "3.7.2", "version 3.7.2");
+ok(read("CHANGELOG.md").includes("## 3.7.2"), "changelog has 3.7.1");
 
 console.log("v3.7.1 voice style + model migration OK: " + checks + " checks");

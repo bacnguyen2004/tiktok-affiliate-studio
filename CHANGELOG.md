@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.7.2 — Viết trọn lời thoại trước, rồi mới chia clip theo nhịp câu (2026-12-22)
+
+- GPT đạo diễn làm theo thứ tự: (1) viết trọn lời thoại bán hàng tiếng Việt trước (fullVoiceover, thường ~85–125 âm tiết, không cắt ngắn để vừa 2 clip); (2) chia lời thoại đã hoàn chỉnh tại ranh giới câu thành số clip Grok mà lời thoại cần (thường 3–4, tối đa 5; mỗi clip ~24–38 âm tiết); (3) dựng góc quay cho từng clip theo đúng luật cảnh sản phẩm của bản 00:01.
+- Bỏ bảng chọn thời lượng/số clip trước ("~15s: 2 clip", "~20s", "~24s", "~30s") và quy định 2–4 clip. Giới hạn số clip tối đa nâng từ 4 lên 5, nên kế hoạch 5 clip không còn bị gộp.
+- normalizeDirectorPlan giữ fullVoiceover (hoặc ghép từ lời thoại từng clip nếu GPT không trả). Nếu GPT không trả clip hoặc các clip làm mất một phần fullVoiceover thì tự chia fullVoiceover theo câu. Số giây mỗi clip vẫn tính theo âm tiết lời thoại của clip đó.
+- Bước 3: dòng gợi ý đổi thành "GPT viết trọn lời thoại bán hàng trước, rồi tự chia clip và góc quay theo đúng nhịp câu."
+- Giữ nguyên luật cảnh/sản phẩm/nhận diện video Grok của bản 00:01, luật thoại @linatran121 và tự nâng model lên gpt-6.2-sol của v3.7.1.
+
 ## 3.7.1 — Trả cảnh và giọng về kiểu cũ, nhận đúng video Grok đã xong (2026-12-21)
 
 - Giữ nguyên lời thoại tiếng Việt của bản GPT đạo diễn. Prompt gửi Grok không còn lưới 7 góc máy đứng yên ("Hard cut", "front three-quarter", "Item stationary"). Mỗi clip còn một mục tiêu hình: Dialogue là nhân vật nói cạnh sản phẩm, Voiceover là sản phẩm một mình trong khi cùng giọng nói tiếp.
