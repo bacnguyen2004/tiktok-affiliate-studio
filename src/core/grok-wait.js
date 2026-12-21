@@ -98,8 +98,9 @@ export async function waitForGrokVideoReady({
     if (beforeSend && settledAfterBusy && status.state === "idle" && !stillBusy) {
       return { ok: true, tabId, status };
     }
-    const doneHit = !stillBusy && status.state === "ready" &&
-      (!requireBusy || sawBusy || attempts > 0 || elapsed > 90000);
+    const hasConfirmedVideo = status.videoCount == null ? true : Number(status.videoCount) > 0;
+    const doneHit = !stillBusy && status.state === "ready" && hasConfirmedVideo &&
+      (!requireBusy || sawBusy || attempts > 0);
 
     if (doneHit) {
       doneStreak += 1;
@@ -126,6 +127,7 @@ export async function waitForGrokVideoReady({
   return {
     ok: false,
     timedOut: true,
+    needsReview: true,
     error: "Hết thời gian chờ video Grok." + (lastDetail ? " Lần kiểm tra cuối ghi nhận “" + lastDetail.slice(0, 100) + "”." : ""),
     tabId,
   };

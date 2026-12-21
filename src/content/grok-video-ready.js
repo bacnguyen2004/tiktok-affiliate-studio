@@ -89,7 +89,9 @@ export function inspectGrokVideoStatus({ watchId = "", retryFile = false } = {})
   const download = buttons.find((el) => {
     const label = labelOf(el);
     const testId = String(el.getAttribute?.("data-testid") || "");
-    if (!/\b(download|tải xuống|tải về)\b/i.test(`${label} ${testId}`)) return false;
+    const combined = `${label} ${testId}`;
+    if (/\b(image|photo|picture|ảnh|hình)\b/iu.test(combined)) return false;
+    if (!/\b(download|tải xuống|tải về)\b/i.test(combined)) return false;
     if (el.disabled || el.getAttribute?.("aria-disabled") === "true") return false;
     const rect = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
     if (rect && (rect.width < 8 || rect.height < 8)) return false;

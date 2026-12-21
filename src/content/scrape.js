@@ -104,9 +104,13 @@
     let bestRank = -1;
     let bestSize = -1;
     for (const candidate of new Set(hits)) {
-      const id = candidate.product_id || candidate.productId || candidate.product_base?.product_id || candidate.id;
-      const exact = target && String(id) === target;
-      if (target && id && !exact && typeof id === "string" && /^\d{10,}$/.test(id)) continue;
+      const id = candidate.product_id ?? candidate.productId ?? candidate.product_base?.product_id ?? candidate.id;
+      const idStr = id != null ? String(id).trim() : "";
+      const isImpreciseNumber = typeof id === "number" && !Number.isSafeInteger(id);
+      const exact = !!target && !isImpreciseNumber && idStr === String(target);
+      // Reject any candidate (string or numeric) whose 10+ digit ID does not match the target URL product ID.
+      if (target && idStr && !exact && /^\d{10,}$/.test(idStr)) continue;
+      if (target && isImpreciseNumber) continue;
       const rank = (exact ? 4 : 0) + (candidate.product_base ? 2 : 0) + (candidate.images ? 1 : 0);
       if (rank < bestRank) continue;
       const size = JSON.stringify(candidate).length;
@@ -914,11 +918,13 @@
   }
 
   function buildProduct(info, dom) {
-    const productId = String(
-      (location.pathname.match(/\/product\/(\d{10,})/) || [])[1] ||
-        dig(info, ["product_id", "productId", "product_base.product_id", "id"]) ||
-        ""
-    );
+    const urlId = String((location.pathname.match(/\/product\/(\d{10,})/) || [])[1] || "");
+    const rawInfoId = dig(info, ["product_id", "productId", "product_base.product_id", "id"]);
+    const infoId = rawInfoId != null ? String(rawInfoId).trim() : "";
+    if (urlId && infoId && /^\d{10,}$/.test(infoId) && infoId !== urlId) {
+      info = null;
+    }
+    const productId = String(urlId || infoId || "");
 
     const title =
       dig(info, [

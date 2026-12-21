@@ -39,13 +39,13 @@ function textOf(el) {
 
 function markerKeys(marker) {
   const full = String(marker || "").trim();
-  const keys = [];
-  if (full) keys.push(full);
-  const studio = full.match(/Studio-\d+(?:-[0-9a-f-]{8,})?/i);
-  if (studio) keys.push(studio[0]);
+  if (!full) return [];
+  // When a suffixed request marker (Studio-<productId>-<token>) is provided, require the exact token.
+  // Never fall back to Studio-<productId> alone, which could match an older request for the same product.
+  const suffixed = full.match(/Studio-\d+-[a-z0-9_-]{4,}/i);
+  if (suffixed) return [...new Set([full, suffixed[0]])];
   const product = full.match(/Studio-(\d+)/i);
-  if (product) keys.push(`Studio-${product[1]}`);
-  return [...new Set(keys.filter(Boolean))];
+  return [...new Set([full, product ? `Studio-${product[1]}` : ""].filter(Boolean))];
 }
 
 function includesMarker(text, marker) {
@@ -160,13 +160,8 @@ function scrapePageMasterPrompt() {
   const users = turns.filter((el) => roleOf(el) === "user" || (!roleOf(el) && includesMarker(textOf(el), marker)));
   const assistants = turns.filter((el) => roleOf(el) === "assistant" || (!roleOf(el) && hasAnswerText(textOf(el))));
 
-  let own = users.find((el) => includesMarker(textOf(el), marker));
-  if (!own && users.length) {
-    own = [...users].reverse().find((el) => /Studio-\d+/i.test(textOf(el)))
-      || (users.length === 1 ? users[0] : null);
-  }
-
-  // Prefer the latest assistant Master Prompt on this page (Project often hides marker text).
+  const matchedUsers = users.filter((el) => includesMarker(textOf(el), marker));
+  const own = matchedUsers.at(-1) || null;
   const lastAssistant = assistants.at(-1);
 
   async function finishFrom(el, recovered = false) {
@@ -187,23 +182,8 @@ function scrapePageMasterPrompt() {
     return null;
   }
 
-  if (!own && lastAssistant) {
-    const got = await finishFrom(lastAssistant, true);
-    if (got) return got;
-  }
   if (!own) {
-    if (lastAssistant && isStreaming(lastAssistant)) {
-      return { waiting: "stream", length: extractAnswerText(lastAssistant).length };
-    }
-    // Try page-level «Sao chép» even if role selectors missed the turn.
-    const clipped = await copyReplyViaButton(document.body);
-    if (clipped) return { text: clipped, recovered: true, length: clipped.length, via: "sao-chep" };
-    const scraped = scrapePageMasterPrompt();
-    if (scraped) return { text: scraped, recovered: true, length: scraped.length };
-    if (/\/c\//.test(location.pathname) && assistants.length) {
-      const partial = lastAssistant ? extractAnswerText(lastAssistant) : "";
-      return { waiting: partial.length > 100 ? "stream" : "answer", length: partial.length };
-    }
+    // Strictly refuse to auto-recover an unmatched assistant message from an older/other product.
     return {
       waiting: "request",
       path: location.pathname,
@@ -213,20 +193,16 @@ function scrapePageMasterPrompt() {
     };
   }
 
-  const matchedUsers = users.filter((el) => includesMarker(textOf(el), marker) || el === own);
-  if (users.at(-1) !== own && matchedUsers.length > 1) {
-    if (lastAssistant) {
-      const got = await finishFrom(lastAssistant, true);
-      if (got) return got;
-    }
-    return { error: "Hội thoại đã thay đổi. Đã dừng để tránh gửi nhầm sang Grok." };
-  }
-
   const ownIndex = turns.indexOf(own);
-  const replies = turns.slice(ownIndex + 1).filter((el) => roleOf(el) === "assistant" || !roleOf(el));
+  const afterOwn = turns.slice(ownIndex + 1);
+  const nextUserOffset = afterOwn.findIndex((el) => roleOf(el) === "user");
+  if (nextUserOffset !== -1) {
+    return { error: "Hội thoại đã thay đổi sau yêu cầu hiện tại. Đã dừng để tránh gửi nhầm sang Grok.", needsReview: true };
+  }
+  const replies = afterOwn.filter((el) => roleOf(el) === "assistant" || !roleOf(el));
   const answer = replies.filter((el) => roleOf(el) === "assistant").at(-1)
     || replies.at(-1)
-    || lastAssistant;
+    || null;
   if (!answer) return { waiting: "answer" };
 
   const turn = answer.closest?.('article, [data-testid^="conversation-turn-"]') || answer;

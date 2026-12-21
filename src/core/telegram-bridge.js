@@ -36,6 +36,13 @@ const LEGACY_GROK_TIMEOUT = /^(?:⏳\s*Chưa xác nhận video Grok xong\.\s*)?H
 // without automatically replaying a possibly billed generation.
 const NEEDS_REVIEW = /hết thời gian chờ video|chưa xác nhận video|tab Grok đã đóng|chưa thấy video Grok|bị gián đoạn|viết thoại gặp lỗi|chưa tạo được prompt|chưa gửi được Grok|chưa gửi Grok|chưa thấy ô nhập|Grok báo lỗi|chưa có ảnh để tạo prompt/i;
 
+function randomPairCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i += 1) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
 function normalizeConfig(raw) {
   const src = raw || {};
   return {
@@ -43,7 +50,9 @@ function normalizeConfig(raw) {
     autoFetch: src.autoFetch !== false,
     autoProduce: src.autoProduce !== false,
     token: String(src.token || ""),
-    chatId: src.chatId || null,
+    chatId: src.chatId ? String(src.chatId).trim() : null,
+    pairCode: String(src.pairCode || "") || randomPairCode(),
+    pendingPair: src.pendingPair && src.pendingPair.chatId ? src.pendingPair : null,
     botUsername: String(src.botUsername || ""),
     offset: Number(src.offset) || 0,
   };
@@ -196,6 +205,8 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
       hasToken: !!cfg.token,
       botUsername: cfg.botUsername || "",
       chatId: cfg.chatId || null,
+      pairCode: cfg.pairCode || "",
+      pendingPair: cfg.pendingPair || null,
       listening: listenLoopOn,
       pendingCount,
       queue: queue.map((item) => ({
@@ -270,6 +281,7 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
         }
         next.push({
           ...link, id: crypto.randomUUID(), title: "", status: "pending",
+          targetChatId: cfg.chatId ? String(cfg.chatId) : null,
           note: verdict === "again" ? "Lấy lại toàn bộ rồi tạo video" : "",
           createdAt: Date.now(), updatedAt: Date.now(),
         });
@@ -290,14 +302,38 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
 
   async function handleMessage(cfg, message) {
     if (!message?.chat || message.chat.type !== "private") return cfg;
-    const chatId = message.chat.id;
+    const chatId = String(message.chat.id);
     const text = message.text || message.caption || "";
+    const typedRaw = String(text || "").trim();
+    const fromName = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.chat?.first_name || "";
+    const username = message.from?.username || message.chat?.username || "";
+
     let justBound = false;
     if (!cfg.chatId) {
-      cfg = await changeConfig((latest) =>
-        latest.enabled && latest.token === cfg.token && !latest.chatId ? { ...latest, chatId } : null);
-      if (!cfg) return null;
-      justBound = true;
+      const pairMatch = typedRaw.match(/^(?:\/pair\s+|\/start\s+)?([A-Z0-9]{6})$/i);
+      const supplied = pairMatch ? pairMatch[1].toUpperCase() : "";
+      if (supplied && cfg.pairCode && supplied === cfg.pairCode.toUpperCase()) {
+        cfg = await changeConfig((latest) =>
+          latest.enabled && latest.token === cfg.token && !latest.chatId
+            ? { ...latest, chatId, pendingPair: null }
+            : null);
+        if (!cfg) return null;
+        justBound = true;
+        await safeSend(cfg, "<b>Đã ghép nối thành công với TikTok Affiliate Studio!</b>\nGửi link TikTok Shop để xếp hàng đợi.", { html: true });
+        return cfg;
+      }
+      // Record as pending pair — NEVER auto-bind or process links from an unconfirmed chat!
+      await changeConfig((latest) =>
+        !latest.chatId
+          ? { ...latest, pendingPair: { chatId, fromName, username, at: Date.now() } }
+          : null);
+      await sendText(
+        cfg.token,
+        chatId,
+        "<b>Chưa xác nhận ghép nối</b>\nMở tab <b>Telegram</b> trên TikTok Affiliate Studio để bấm <b>Xác nhận ghép nối</b> hoặc gửi lệnh <code>/pair MÃ_6_KÝ_TỰ</code>.",
+        { html: true },
+      ).catch(() => {});
+      return cfg;
     }
     if (String(chatId) !== String(cfg.chatId)) return cfg;
 
@@ -424,7 +460,12 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
   }
 
   async function produceItem(id, productId, fresh, webAuto) {
-    await updateItem(id, { status: "producing", note: "Đang kiểm tra prompt đã lưu" });
+    const before = (await loadQueue()).find((row) => row.id === id);
+    await updateItem(id, { status: "producing", note: "Đang tạo prompt cho Grok" });
+    await safeSend(await loadCfg(), buildPhoneMessage({
+      headline: "Đang tạo prompt",
+      title: before?.title || productId || "",
+    }), { html: true });
     let produced;
     let lastWaitPing = 0;
     try {
@@ -445,11 +486,7 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
         },
       });
     } catch (error) {
-      produced = { ok: false, stopQueue: true, message: error.message || "Lỗi khi gửi Grok." };
-    }
-    if (produced?.skipped) {
-      await updateItem(id, { status: "ready", note: String(produced.message || "Chưa có prompt đã lưu.").slice(0, 180) });
-      return produced;
+      produced = { ok: false, stopQueue: true, message: error.message || "Lỗi khi tạo prompt." };
     }
     const note = String(produced?.note || produced?.message || "Đã xử lý").slice(0, 180);
     const success = produced?.ok && !produced.warning && !produced.stopQueue;
@@ -565,18 +602,19 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
     return state();
   }
 
-  async function saveSettings({ token, enabled, autoFetch, autoProduce, resetChat }) {
+  async function saveSettings({ token, enabled, autoFetch, autoProduce, resetChat, chatId }) {
     const cfg = await loadCfg();
     const next = { ...cfg };
     if (typeof enabled === "boolean") next.enabled = enabled;
     if (typeof autoFetch === "boolean") next.autoFetch = autoFetch;
     if (typeof autoProduce === "boolean") next.autoProduce = autoProduce;
     if (resetChat) next.chatId = null;
+    const explicitChatId = chatId !== undefined ? String(chatId || "").trim() : undefined;
     const incoming = String(token || "").trim();
     if (incoming) {
       try {
         const me = await getMe(incoming);
-        await deleteWebhook(incoming);
+        // Never auto-call deleteWebhook on save — user must click explicit "Xóa Webhook" if needed.
         next.token = incoming;
         next.botUsername = me?.username || "";
       } catch (error) {
@@ -586,16 +624,59 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
     if (next.enabled && !next.token) return { ok: false, error: "Dán token từ @BotFather trước khi bật." };
     await changeConfig((current) => {
       const changedBot = !!incoming && incoming !== current.token;
+      let resolvedChat = resetChat || changedBot ? null : current.chatId;
+      if (explicitChatId !== undefined) resolvedChat = explicitChatId || null;
       return {
-        ...current, enabled: next.enabled, autoFetch: next.autoFetch, autoProduce: next.autoProduce,
-        token: incoming || current.token, botUsername: incoming ? next.botUsername : current.botUsername,
-        chatId: resetChat || changedBot ? null : current.chatId,
+        ...current,
+        enabled: next.enabled,
+        autoFetch: next.autoFetch,
+        autoProduce: next.autoProduce,
+        token: incoming || current.token,
+        botUsername: incoming ? next.botUsername : current.botUsername,
+        chatId: resolvedChat,
+        pendingPair: resolvedChat || resetChat || changedBot ? null : current.pendingPair,
+        pairCode: current.pairCode || randomPairCode(),
         offset: changedBot ? 0 : current.offset,
       };
     });
     await ensureAlarm();
     if (next.enabled && next.token) ensureListenLoop();
     return state();
+  }
+
+  async function deleteWebhookManual() {
+    const cfg = await loadCfg();
+    if (!cfg.token) return { ok: false, error: "Chưa có token Telegram." };
+    try {
+      await deleteWebhook(cfg.token);
+      return { ...(await state()), ok: true, message: "Đã xóa Webhook thành công. Bot sẵn sàng chạy chế độ polling." };
+    } catch (error) {
+      return { ok: false, error: friendlyTelegramError(error) };
+    }
+  }
+
+  async function confirmPendingPair() {
+    const cfg = await loadCfg();
+    if (!cfg.pendingPair?.chatId) return { ok: false, error: "Không có yêu cầu ghép nối nào đang chờ." };
+    const chatId = String(cfg.pendingPair.chatId);
+    const updated = await changeConfig((current) => ({
+      ...current,
+      chatId,
+      pendingPair: null,
+    }));
+    await safeSend(updated, "<b>Đã xác nhận ghép nối từ TikTok Affiliate Studio!</b>\nBạn có thể gửi link TikTok Shop ngay bây giờ.", { html: true });
+    return { ...(await state()), ok: true, message: `Đã xác nhận ghép nối Chat ID ${chatId}.` };
+  }
+
+  async function rejectPendingPair() {
+    await changeConfig((current) => ({ ...current, pendingPair: null }));
+    return { ...(await state()), ok: true };
+  }
+
+  async function regeneratePairCode() {
+    const pairCode = randomPairCode();
+    await changeConfig((current) => ({ ...current, pairCode }));
+    return { ...(await state()), ok: true, pairCode };
   }
 
   async function fetchOne(id) {
@@ -737,6 +818,10 @@ export function createTelegramBridge({ log, claimFetch, releaseFetch, runFetch, 
     removeItem,
     clearFinished,
     resetChat,
+    deleteWebhookManual,
+    confirmPendingPair,
+    rejectPendingPair,
+    regeneratePairCode,
     syncManualFetch,
     kickAuto,
     notifyPromptReady,

@@ -1,45 +1,22 @@
 # Changelog
 
-## 2.7.53 — Trang Prompt để viết và lưu
+## 3.0.0 — Tái cấu trúc mô-đun & Sửa triệt để lỗi lõi (2026-12-21)
 
-- Thêm tab Prompt. Viết hoặc dán Master Prompt và caption, rồi bấm Lưu. Studio không tự viết prompt.
-- Grok và hàng đợi vẫn chỉ gửi bản đã lưu.
-
-## 2.7.52 — Gỡ trang Prompt và phần tạo prompt
-
-- Tab Prompt, tạo thoại bằng API, ChatGPT Web và bản nháp V7 không còn trong tiện ích.
-- Lấy sản phẩm, chọn ảnh, nhân vật, khóa API và hàng đợi lấy link vẫn chạy.
-- Grok chỉ nhận Master Prompt đã lưu. Bot không viết prompt mới.
-
-## 2.7.51 — Không dừng video ở 20 giây
-
-- Bản 30 giây còn dưới 95 tiếng, khoảng 23 giây, và còn dữ kiện thì được viết bổ sung. Mốc 20 giây không còn bị coi là đủ.
-- Thông số phải nằm trong câu nói việc khách làm. Câu chỉ đọc công suất, dung tích hay đèn báo không được dùng để kéo dài.
-
-## 2.7.50 — Thoại xen việc khách làm, không liệt kê mô tả
-
-- Phần giữa không còn xếp liền dung tích, công suất, màu, dáng và chất liệu. Một câu là việc khách đang làm với món, câu sau mới tới một dữ kiện giúp chọn.
-- Hình đã thấy trên ảnh, như dáng trụ hay quai to, không đưa vào lời. Khi bổ sung bài ngắn cũng không thêm một câu mô tả nữa.
-
-## 2.7.49 — Trả lại giọng nữ miền Nam trong prompt
-
-- Prompt Grok lại mô tả một giọng nữ miền Nam ấm, gần, nói liền mạch qua các cảnh. Tiếng nền giữ nguyên câu model viết.
-- Hướng dẫn đã lưu theo bản bỏ chất giọng được nhận ra và đổi lại.
-
-## 2.7.48 — Không để chất giọng lọt qua tiếng nền
-
-- Câu tiếng nền nào gắn giọng, accent hoặc cách đọc thì bị cắt trước khi vào prompt. Tiếng phòng vẫn giữ.
-- Model không còn được mô tả chất giọng trong phần tiếng nền.
-
-## 2.7.47 — Bỏ chất giọng khỏi prompt Grok
-
-- Phần audio không còn mô tả giọng nữ miền Nam, ấm, trầm hay cách nhấn. Prompt giữ cách đọc lời đã duyệt, một người nói, tiếng nền và không nhạc.
-- Chất giọng dùng bản đã cài trong dự án Grok. Áp dụng cho API, ChatGPT Web, bản sao chép thủ công và bot.
-
-## 2.7.46 — Thoại dài bỏ hướng dẫn thao tác mặc định
-
-- Khi viết hoặc bổ sung thoại 30 giây, phần thêm phải là dữ kiện giúp khách chọn. Bỏ câu chỉ dạy cách cầm, nhấc, cắm hoặc dây nằm chỗ nào, kể cả khi shop có ghi đế rời.
-- Bản bổ sung nào vẫn giải thích thao tác đó thì giữ bản ngắn hơn. Áp dụng cho API, ChatGPT Web, bản sao chép thủ công và bot.
+- **Tái cấu trúc kiến trúc**:
+  - Tách `src/background.js` thành các mô-đun `src/background/tabs.js`, `src/background/images.js`, `src/background/grok.js`.
+  - Tách `src/sidepanel.js` (3.566 dòng) thành 8 mô-đun rõ ràng trong `src/panel/` (`dom.js`, `state.js`, `projects.js`, `images.js`, `prompt.js`, `video.js`, `telegram.js`, `settings.js`).
+  - Thiết kế lại `sidepanel.html` + `sidepanel.css` theo quy trình 4 bước (Sản phẩm → Ảnh → Prompt → Grok Video) + tab Telegram & Cài đặt; loại bỏ hoàn toàn các ID chết và lỗi `showTab is not defined`.
+- **Khôi phục trọn luồng đầu-cuối**:
+  - Giữ toàn bộ cải tiến thoại/prompt V7 từ 2.7.46–2.7.51, loại bỏ bản cắt dở `strip-prompt-*.mjs` và các stub lỗi.
+- **Sửa lỗi độ tin cậy**:
+  - `scrape.js`: lọc đúng mã sản phẩm dạng số & chuỗi, tránh thẻ gợi ý ghi đè sản phẩm chính.
+  - `chatgpt-reply.js` & `web-flow.js`: khớp chính xác mã UUID yêu cầu, chặn hoàn toàn auto-accept `recovered: true`.
+  - `grok-fill.js`, `grok-guards.js`, `background/grok.js`: kiểm tra bản nháp trước khi xóa, chốt danh sách ảnh gửi, bắt buộc đủ `expectedProductCount` + `expectedCharacterCount`, lưu `GROK_PREPARED` ổn định.
+  - `grok-video-ready.js` & `grok-wait.js`: không nhận nhầm nút `Download image`, yêu cầu `videoCount > 0`, không tự báo xong sau 90 giây khi chưa có video.
+  - `telegram-bridge.js`: ghép nối an toàn bằng mã `/pair` hoặc xác nhận UI, không tự động gọi `deleteWebhook` khi lưu token.
+  - `clipboard-prompt.js`: xác thực cấu trúc Master Prompt V7 khi dán clipboard.
+  - `studio-log.js`: nhật ký bền vững 500 dòng trong `chrome.storage.local`, hỗ trợ xuất `.JSON` / `.TXT`.
+- **Kiểm thử**: Thêm `package.json` (`npm test`), `test-ui-integrity.mjs`, `test-v3-bugfixes.mjs`, và fixture nội bộ cho `test-content-pack.mjs` (30/30 test suites pass).
 
 ## 2.7.45 — Thêm nội dung cho video 30s linh hoạt
 

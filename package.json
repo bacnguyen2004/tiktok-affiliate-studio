@@ -1,0 +1,12 @@
+{
+  "name": "tiktok-affiliate-studio",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TikTok Affiliate Studio Chrome Extension (Manifest V3) — TikTok Shop → Master Prompt V7 → Grok / Muse Video + Telegram Queue",
+  "scripts": {
+    "test": "node scripts/run-all-tests.mjs",
+    "test:ui": "node scripts/test-ui-integrity.mjs",
+    "test:v3": "node scripts/test-v3-bugfixes.mjs"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TikTok Affiliate Studio",
-  "version": "2.7.53",
-  "description": "TikTok Shop → chọn ảnh → viết prompt → Grok/Muse. Nhận link trực tiếp hoặc từ Telegram.",
+  "version": "3.0.0",
+  "description": "TikTok Affiliate Studio v3.0 — Luồng 4 bước TikTok Shop → Ảnh → Master Prompt V7 (OpenAI API / ChatGPT Web) → Grok / Muse Video + Hàng đợi Telegram ghép nối an toàn.",
   "permissions": [
     "sidePanel",
     "tabs",
@@ -45,7 +45,9 @@
         "https://www.chatgpt.com/*",
         "https://chat.openai.com/*"
       ],
-      "js": ["src/content/chatgpt-capture.js"],
+      "js": [
+        "src/content/chatgpt-capture.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -67,8 +69,12 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["templates/*"],
-      "matches": ["chrome-extension://*/*"]
+      "resources": [
+        "templates/*"
+      ],
+      "matches": [
+        "chrome-extension://*/*"
+      ]
     }
   ]
 }

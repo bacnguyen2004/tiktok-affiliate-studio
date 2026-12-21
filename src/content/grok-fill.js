@@ -13,7 +13,23 @@ export async function fillGrokComposer(payload) {
     return { ok: false, filled: false, attached: 0, sent: false, error: "Chưa có ảnh sản phẩm để gửi Grok." };
   }
 
+  const expectedProductCount = payload?.expectedProductCount != null
+    ? Math.max(0, Number(payload.expectedProductCount) || 0)
+    : (imageUrls.length || 0);
+  const expectedCharacterCount = payload?.expectedCharacterCount != null
+    ? Math.max(0, Number(payload.expectedCharacterCount) || 0)
+    : characterDataUrls.length;
+
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function waitFor(predicate, { timeoutMs = 4000, intervalMs = 150 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const value = await predicate();
+      if (value) return value;
+      if (Date.now() >= deadline) return null;
+      await sleep(intervalMs);
+    }
+  }
 
   function deepQuery(selector, root = document) {
     if (!root?.querySelectorAll) return [];
@@ -306,16 +322,7 @@ export async function fillGrokComposer(payload) {
     await sleep(80);
   }
 
-  if (freshChat) await startFreshChat();
-  if (clearFirst) {
-    if (previewCount()) await clearComposerAttachments();
-    if (composerText().trim()) {
-      replacePlain("");
-      await sleep(80);
-    }
-  }
-  // Classic: try clear, then continue. Do not hard-fail on leftover chips.
-
+  // ALWAYS check origin, busy state, and existing draft BEFORE clearing or starting a fresh chat.
   if (automatic) {
     const onGrok = /^https:\/\/(www\.)?grok\.com$/i.test(location.origin);
     const onMuse = /^https:\/\/(www\.)?muse\.ai$/i.test(location.origin);
@@ -327,7 +334,16 @@ export async function fillGrokComposer(payload) {
       return { sent: false, error: `${site} đang trả lời. Đợi xong rồi Đưa Grok lại.` };
     }
     if (composerText().trim()) {
-      return { sent: false, error: `${site} đang trả lời hoặc có bản nháp. Đã giữ nguyên ô chat.` };
+      return { sent: false, error: `${site} đang có bản nháp sẵn trong ô chat. Đã giữ nguyên, không xóa đè.` };
+    }
+  }
+
+  if (freshChat) await startFreshChat();
+  if (clearFirst) {
+    if (previewCount()) await clearComposerAttachments();
+    if (composerText().trim()) {
+      replacePlain("");
+      await waitFor(() => !composerText().trim(), { timeoutMs: 800, intervalMs: 60 });
     }
   }
   function fileFromDataUrl(dataUrl, name) {
@@ -555,14 +571,13 @@ export async function fillGrokComposer(payload) {
     }
   }
 
-  // Soft readiness: built files + enough previews (same tab).
-  const wanted = files.length;
-  const expectProduct = imageBagKey ? productFiles : imageUrls.length;
-  const filesBuilt = productFiles === expectProduct
-    && characterFiles === characterDataUrls.length
-    && (!imageBagKey || productFiles > 0);
+  // Strict readiness: verify expected product & character counts independently of loaded bag size.
+  const expectProduct = expectedProductCount > 0 ? expectedProductCount : (imageBagKey ? Math.max(1, productFiles) : imageUrls.length);
+  const expectCharacter = expectedCharacterCount;
+  const wanted = expectProduct + expectCharacter;
+  const filesBuilt = productFiles >= expectProduct && characterFiles >= expectCharacter;
   attached = Math.max(attached, previewCount(), input?.files?.length || 0);
-  const allFilesReady = wanted === 0 || (filesBuilt && attached >= wanted);
+  const allFilesReady = wanted === 0 ? true : (filesBuilt && attached >= wanted && attached > 0);
   // Grok can remount its editor while attaching files. Insert the prompt only after
   // the previews are ready, into the editor that will actually be submitted.
   composer = findComposer() || composer;

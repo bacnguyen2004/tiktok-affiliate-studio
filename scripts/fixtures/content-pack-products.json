@@ -1,0 +1,111 @@
+{
+  "1729872875829692626": {
+    "productId": "1729872875829692626",
+    "title": "Bộ 4 Cốc Thủy Tinh BEYOU Có Quai Cầm Chịu Nhiệt 350ml",
+    "price": "₫89.000",
+    "priceDisplay": "₫89.000",
+    "sold": "2.4k đã bán",
+    "rating": "4.9",
+    "brand": "BEYOU",
+    "description": "Cốc thủy tinh borosilicate chịu nhiệt nóng lạnh, quai cầm dày chắc tay, dùng uống trà, cà phê hay nước ép hằng ngày. Không kèm nắp.",
+    "specs": "Dung tích: 350ml · Chất liệu: Thủy tinh chịu nhiệt",
+    "skus": [
+      {
+        "id": "sku1",
+        "name": "Set 2 cốc",
+        "price": "₫89.000",
+        "priceSource": "page"
+      },
+      {
+        "id": "sku2",
+        "name": "Set 4 cốc",
+        "price": "₫159.000",
+        "priceSource": "sku"
+      }
+    ],
+    "gallery": [
+      "https://example.com/beyou-1.jpg",
+      "https://example.com/beyou-2.jpg"
+    ],
+    "selectedImages": [
+      "https://example.com/beyou-1.jpg",
+      "https://example.com/beyou-2.jpg"
+    ]
+  },
+  "1730110022202853864": {
+    "productId": "1730110022202853864",
+    "title": "Nồi Lẩu Điện Đa Năng Hình Bí Ngô 2.5L Chống Dính Kèm Xửng Hấp",
+    "price": "₫189.000",
+    "priceDisplay": "₫189.000",
+    "sold": "5.1k đã bán",
+    "rating": "4.8",
+    "brand": "HomeCook",
+    "description": "Nồi lẩu điện 2.5L có xửng hấp inox, lòng nồi phủ chống dính dễ vệ sinh, 2 mức nhiệt gạt tay tiện nấu mì, nấu lẩu cho 2-3 người.",
+    "specs": "Dung tích: 2.5L · Công suất: 800W · Kèm xửng hấp",
+    "skus": [
+      {
+        "id": "pot1",
+        "name": "Nồi 2.5L kèm xửng",
+        "price": "₫189.000",
+        "priceSource": "sku"
+      }
+    ],
+    "gallery": [
+      "https://example.com/pot-1.jpg",
+      "https://example.com/pot-2.jpg"
+    ],
+    "selectedImages": [
+      "https://example.com/pot-1.jpg"
+    ]
+  },
+  "1731286552659135429": {
+    "productId": "1731286552659135429",
+    "title": "Móc Khóa Gấu Chibi Nhồi Bông Mini Treo Balo Túi Xách",
+    "price": "₫35.000",
+    "priceDisplay": "₫35.000",
+    "sold": "1.2k đã bán",
+    "rating": "4.9",
+    "brand": "CuteStuff",
+    "description": "Móc khóa gấu bông chibi mềm mịn, khoen kim loại chắc chắn, thích hợp treo chìa khóa, balo, túi xách.",
+    "specs": "Kích thước: 12cm · Chất liệu: Vải nhung mềm",
+    "skus": [
+      {
+        "id": "c1",
+        "name": "Màu kem",
+        "price": "₫35.000",
+        "priceSource": "sku"
+      }
+    ],
+    "gallery": [
+      "https://example.com/chibi-1.jpg"
+    ],
+    "selectedImages": [
+      "https://example.com/chibi-1.jpg"
+    ]
+  },
+  "1729872992270650206": {
+    "productId": "1729872992270650206",
+    "title": "Dao Thái Thịt Thép Không Gỉ Cán Gỗ Nguyên Khối Siêu Bén",
+    "price": "₫119.000",
+    "priceDisplay": "₫119.000",
+    "sold": "3.7k đã bán",
+    "rating": "4.9",
+    "brand": "KitchenPro",
+    "description": "Lưỡi dao thép không gỉ rèn nguyên khối, cán gỗ chắc tay chống trơn trượt khi thái rau củ và thịt cá.",
+    "specs": "Chiều dài lưỡi: 18cm · Cán gỗ tự nhiên",
+    "skus": [
+      {
+        "id": "k1",
+        "name": "Dao thái 18cm",
+        "price": "₫119.000",
+        "priceSource": "sku"
+      }
+    ],
+    "gallery": [
+      "https://example.com/knife-1.jpg"
+    ],
+    "selectedImages": [
+      "https://example.com/knife-1.jpg"
+    ]
+  }
+}

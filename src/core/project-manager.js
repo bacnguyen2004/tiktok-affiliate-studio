@@ -86,6 +86,11 @@ export async function upsertFromFetch(product, pack, fetchStatus) {
     characterId: existing?.characterId || character?.id || null,
     fetchStatus,
     fetchId: crypto.randomUUID(),
+    previousDraft: existing?.prompts?.masterPrompt ? {
+      masterPrompt: existing.prompts.masterPrompt,
+      caption: existing.prompts.caption || "",
+      savedAt: existing.updatedAt || new Date().toISOString(),
+    } : (existing?.previousDraft || null),
     prompts: existing?.prompts?.history?.length ? { history: existing.prompts.history } : null,
     analysis: null,
   };

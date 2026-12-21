@@ -193,6 +193,9 @@ export async function waitForWebReply({ tabId, marker, duration, sleep, checkEna
     }
     const state = await readOnce();
     if (state?.error) throw new Error(state.error);
+    if (state?.recovered) {
+      throw new Error("Không khớp đúng mã yêu cầu trên ChatGPT (chỉ thấy tin nhắn cũ). Đã dừng tự động để tránh lấy nhầm sản phẩm.");
+    }
     if (state?.waiting !== "request" && state) seen = true;
 
     const checkedAt = now();
@@ -241,12 +244,12 @@ export async function waitForWebReply({ tabId, marker, duration, sleep, checkEna
     if (!seen && now() - start > 90000) {
       // One last full scrape before giving up.
       const last = await readOnce();
-      if (last?.text) return acceptMasterPrompt(last.text, duration);
+      if (last?.text && !last?.recovered) return acceptMasterPrompt(last.text, duration);
       throw new Error("Không thấy Master Prompt trên tab ChatGPT. Giữ đúng tab GPT đã trả lời rồi bấm «Lấy prompt từ tab ChatGPT».");
     }
   }
   const last = await readOnce();
-  if (last?.text) return acceptMasterPrompt(last.text, duration);
+  if (last?.text && !last?.recovered) return acceptMasterPrompt(last.text, duration);
   if (validationError) throw validationError;
   throw new Error("Quá 5 phút chờ ChatGPT. Giữ tab GPT mở rồi bấm «Lấy prompt từ tab ChatGPT».");
 }

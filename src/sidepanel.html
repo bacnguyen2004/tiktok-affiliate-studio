@@ -2,415 +2,441 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TikTok Affiliate Studio</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Affiliate Studio v3.0</title>
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
-  <div class="app">
-    <header class="topbar">
+  <div class="studio-shell">
+    <!-- Header -->
+    <header class="studio-header">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true"><img src="../icons/128.png" alt="" /></div>
-        <div class="brand-text">
-          <h1>Affiliate Studio</h1>
-          <p>Từ sản phẩm đến video bằng AI</p>
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">TikTok Affiliate Studio</h1>
+          <div class="brand-sub">v<span id="app-version">3.0.0</span> · Luồng 4 bước chuẩn V7</div>
         </div>
       </div>
-      <span class="version-pill"></span>
+      <div class="header-actions">
+        <button id="btn-tab-telegram" class="icon-pill" data-tab="telegram" title="Hàng đợi Telegram">
+          Telegram <span id="badge-tg-count" class="pill-count hidden">0</span>
+        </button>
+        <button id="btn-tab-settings" class="icon-pill" data-tab="settings" title="Cài đặt & Nhật ký">
+          Cài đặt
+        </button>
+      </div>
     </header>
 
-    <div id="toast" class="toast" hidden></div>
-
-    <ol class="pipeline" id="pipeline" aria-label="Tiến trình sản xuất">
-      <li class="pipe active" data-step="fetch"><span>1</span>Lấy SP</li>
-      <li class="pipe" data-step="images"><span>2</span>Ảnh</li>
-      <li class="pipe" data-step="prompt"><span>3</span>Prompt</li>
-      <li class="pipe" data-step="grok"><span>4</span>Grok</li>
-    </ol>
-
-    <nav class="tabs" role="tablist">
-      <button type="button" class="tab active" data-tab="product">Sản phẩm</button>
-      <button type="button" class="tab" data-tab="images">Ảnh</button>
-      <button type="button" class="tab" data-tab="prompt">Prompt</button>
-      <button type="button" class="tab" data-tab="video">Video</button>
-      <button type="button" class="tab" data-tab="queue">Hàng đợi <span id="queue-badge" class="tab-badge" hidden></span></button>
-      <button type="button" class="tab" data-tab="history">Lịch sử</button>
+    <!-- Guided 4-Step Stepper -->
+    <nav class="stepper" aria-label="Quy trình 4 bước">
+      <button id="step-product" class="step-btn active" data-tab="product">
+        <span class="step-num" id="step-num-product">1</span>
+        <span class="step-label">Sản phẩm</span>
+      </button>
+      <button id="step-images" class="step-btn" data-tab="images">
+        <span class="step-num" id="step-num-images">2</span>
+        <span class="step-label">Ảnh</span>
+      </button>
+      <button id="step-prompt" class="step-btn" data-tab="prompt">
+        <span class="step-num" id="step-num-prompt">3</span>
+        <span class="step-label">Prompt</span>
+      </button>
+      <button id="step-video" class="step-btn" data-tab="video">
+        <span class="step-num" id="step-num-video">4</span>
+        <span class="step-label">Grok Video</span>
+      </button>
     </nav>
 
-    <main class="main">
-      <!-- PRODUCT -->
-      <section class="tab-panel active" id="panel-product">
-        <div class="card fetch-card">
-          <div class="card-head">
-            <h2>Link sản phẩm</h2>
-            <span class="pill soft">vt / view/product</span>
-          </div>
-          <div class="link-row">
-            <textarea
-              id="link"
-              rows="2"
-              placeholder="Dán https://vt.tiktok.com/… hoặc /view/product/…"
-              spellcheck="false"
-            ></textarea>
-            <button id="btn-fetch" class="btn primary btn-fetch">Lấy SP</button>
-          </div>
-          <button id="btn-continue" class="btn warn btn-block hidden">Tiếp tục lấy sản phẩm</button>
-          <button id="btn-cancel-pending" class="btn ghost btn-block hidden">Bỏ lần lấy đang chờ</button>
-          <p class="hint">Nếu gặp captcha, giải trên tab TikTok rồi bấm Tiếp tục. Viết prompt ở tab Prompt. Grok chỉ gửi bản đã lưu.</p>
-        </div>
+    <!-- Global Inline Status / Alert Banner -->
+    <div id="global-banner" class="banner hidden" role="status" aria-live="polite">
+      <span id="global-banner-text" class="banner-text"></span>
+      <button id="btn-banner-close" class="banner-close" aria-label="Đóng thông báo">×</button>
+    </div>
 
-        <div class="status-bar" id="status-card">
-          <div class="status-dot" id="status-dot"></div>
-          <p id="status" class="status">Chưa chạy — dán link để bắt đầu.</p>
-        </div>
-
-        <article class="card product-hero hidden" id="result-card">
-          <div class="hero-top">
-            <div class="hero-cover" id="hero-cover">
-              <span class="hero-cover-empty">SP</span>
-            </div>
-            <div class="hero-body">
-              <div class="hero-badges">
-                <span class="pill" id="hero-status">NEW</span>
-                <span class="pill soft" id="hero-id"></span>
-              </div>
-              <h3 id="result-title"></h3>
-              <p class="hero-shop" id="hero-shop"></p>
-            </div>
-          </div>
-
-          <div class="stat-grid" id="result-meta"></div>
-
-          <section class="brief" id="video-brief" hidden>
-            <div class="brief-head">
-              <div>
-                <h3>Mô tả cho video</h3>
-                <p class="sub">Những câu này đi vào lời thoại. Hook dễ là giá trang, số đã bán, hoặc một câu ở đây. Chỉ chữ có trên trang.</p>
-              </div>
-              <button type="button" class="btn ghost sm" id="btn-copy-brief">Sao chép</button>
-            </div>
-            <p class="brief-k">Câu mở</p>
-            <p class="brief-angle" id="brief-angle"></p>
-            <p class="brief-k">Nói trên video</p>
-            <ul class="brief-points" id="brief-points"></ul>
-            <p class="brief-k">Thông số được phép nói</p>
-            <div class="brief-facts" id="brief-facts"></div>
-            <p class="brief-k">Hashtag</p>
-            <div class="tag-row" id="brief-tags"></div>
-            <details class="desc-fold">
-              <summary>Mô tả gốc</summary>
-              <p id="result-desc" class="desc"></p>
-            </details>
-          </section>
-
-          <p id="pack-path" class="pack"></p>
-
-          <div class="action-row">
-            <button type="button" class="btn ghost" id="btn-goto-images">Chọn ảnh →</button>
-          </div>
-        </article>
-
-        <div class="empty-state" id="product-empty">
-          <div class="empty-icon">▣</div>
-          <h3>Chưa có sản phẩm</h3>
-          <p>Dán link TikTok Shop và bấm <strong>Lấy SP</strong>. Ảnh chỉ tải khi bạn chọn xong và bấm nút ở tab Ảnh.</p>
-        </div>
-      </section>
-
-      <!-- IMAGES -->
-      <section class="tab-panel" id="panel-images">
+    <!-- Main Workspace -->
+    <main class="studio-main">
+      <!-- STEP 1: SẢN PHẨM -->
+      <section id="panel-product" class="tab-panel active" data-panel="product">
         <div class="card">
           <div class="card-head">
-            <div>
-              <h2>Ảnh tham chiếu</h2>
-              <p class="sub">Chọn bao nhiêu ảnh cũng được</p>
+            <h2>1. Lấy thông tin sản phẩm TikTok Shop</h2>
+          </div>
+          <div class="input-row">
+            <input id="input-tiktok-url" type="url" placeholder="Dán link TikTok Shop (vt.tiktok.com hoặc /view/product/...)" autocomplete="off" />
+            <button id="btn-fetch-product" class="btn btn-primary">Lấy SP</button>
+          </div>
+          <div id="captcha-box" class="alert-box warn hidden">
+            <div class="alert-title">Cần giải Captcha trên tab TikTok</div>
+            <p class="muted-sm">Giải captcha xong trên tab trình duyệt, sau đó bấm Tiếp tục.</p>
+            <div class="btn-row">
+              <button id="btn-captcha-continue" class="btn btn-primary btn-sm">Tiếp tục lấy SP</button>
+              <button id="btn-captcha-cancel" class="btn btn-ghost btn-sm">Hủy</button>
             </div>
-            <span id="selected-count" class="count-badge">0 đã chọn</span>
-          </div>
-
-          <div class="toolbar">
-            <button type="button" class="btn ghost sm" id="btn-suggest">Đề xuất 6</button>
-            <button type="button" class="btn ghost sm" id="btn-clear-sel">Bỏ chọn</button>
-            <button type="button" class="btn ghost sm" id="btn-save-sel">Lưu lựa chọn</button>
-            <button type="button" class="btn primary sm" id="btn-download-sel">Tải ảnh đã chọn</button>
-          </div>
-          <p class="hint">Chọn ảnh listing gốc rồi gửi Grok. Tạo ảnh GPT (API / tab ChatGPT) tạm tắt — tốn phí và dễ lag.</p>
-          <div id="gpt-still-box" class="prompt-fold" hidden>
-            <p class="hint" id="gpt-still-status" role="status">Tạo ảnh GPT tạm dừng.</p>
-            <div id="gpt-still-grid" class="image-grid" hidden></div>
-            <div class="toolbar" id="gpt-still-actions" hidden>
-              <button type="button" class="btn primary sm" id="btn-gpt-still-use" hidden>Thêm ảnh GPT</button>
-            </div>
-            <button type="button" class="btn ghost sm" id="btn-gpt-still" hidden>GPT tạo 4 góc SP</button>
-          </div>
-
-          <div class="filter-row">
-            <button type="button" class="chip active" data-role="all">Tất cả</button>
-            <button type="button" class="chip" data-role="cover">Bìa</button>
-            <button type="button" class="chip" data-role="detail">Chi tiết</button>
-            <button type="button" class="chip" data-role="selected">Đã chọn</button>
-          </div>
-
-          <div id="image-grid" class="image-grid"></div>
-          <div class="action-row">
-            <button type="button" class="btn primary" id="btn-goto-prompt">Viết prompt →</button>
           </div>
         </div>
-      </section>
 
-      <section class="tab-panel" id="panel-prompt">
         <div class="card">
           <div class="card-head">
-            <div>
-              <h2>Prompt</h2>
-              <p class="sub">Viết hoặc dán prompt cho sản phẩm đang mở</p>
+            <h2>Dự án đang làm</h2>
+            <div class="btn-row">
+              <select id="select-project" class="select-sm" aria-label="Chọn sản phẩm đã lưu"></select>
+              <button id="btn-delete-project" class="btn btn-danger-ghost btn-sm" title="Xóa dự án hiện tại">Xóa</button>
             </div>
-            <span class="pill soft" id="prompt-state">Trống</span>
           </div>
-          <p class="hint" id="prompt-product">Chưa có sản phẩm. Lấy SP trước.</p>
-          <label for="master-prompt">Master Prompt</label>
-          <textarea id="master-prompt" rows="14" spellcheck="false" placeholder="Dán hoặc viết Master Prompt gửi sang Grok / Muse…"></textarea>
-          <label for="caption-out">Caption đăng TikTok</label>
-          <textarea id="caption-out" rows="4" placeholder="Lời đăng kèm video. Có thể để trống."></textarea>
-          <div class="action-row">
-            <button type="button" class="btn primary" id="btn-save-prompt">Lưu prompt</button>
-            <button type="button" class="btn ghost" id="btn-copy-prompt">Sao chép</button>
+
+          <div id="product-empty" class="empty-state">
+            Chưa có sản phẩm nào được chọn. Dán link TikTok Shop ở trên và bấm <strong>Lấy SP</strong>.
           </div>
-          <p class="hint">Studio không tự viết. Grok và hàng đợi chỉ gửi bản đã bấm Lưu.</p>
-          <button type="button" class="btn ghost btn-block" id="btn-prompt-to-video">Sang Video →</button>
-        </div>
-      </section>
 
-
-
-      <!-- VIDEO / GROK -->
-      <section class="tab-panel" id="panel-video">
-        <details class="card frame-fold" id="advanced-settings">
-          <summary>
-            <span>Nâng cao</span>
-            <span class="pill soft">Nhân vật · quy tắc</span>
-          </summary>
-          <div class="fold-body">
-            <div id="api-key-block">
-              <label for="gpt-key">Khóa API OpenAI</label>
-              <input id="gpt-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-              <p class="hint">Key chỉ nằm trên máy này. Không ghi vào prompt, log, hay file tải về.</p>
-              <label for="gpt-model">Mô hình AI</label>
-              <input id="gpt-model" type="text" spellcheck="false" autocomplete="off" placeholder="gpt-6.2-sol" value="gpt-6.2-sol" />
-            </div>
-            <label for="compliance-version">Phiên bản quy tắc</label>
-            <input id="compliance-version" type="text" value="3" />
-            <label for="compliance-rules">Quy tắc kiểm nội dung</label>
-            <textarea id="compliance-rules" rows="8"></textarea>
-            <p class="brief-k">Nhân vật AI</p>
-            <p class="sub">Hai acc thì lưu acc đầu, bấm «Lưu và thêm acc», thả ảnh acc sau. Khóa mặt để trống cũng được. Acc có tick mặc định là acc bot dùng.</p>
-            <input id="char-name" type="text" placeholder="Tên nhân vật" />
-            <textarea id="char-lock" rows="4" placeholder="Character Lock — bỏ trống nếu video không có mặt người"></textarea>
-            <div class="char-photos">
-              <div class="char-photo-head">
-                <div>
-                  <p class="brief-k">Ảnh nhân vật đại diện</p>
-                  <p class="sub">1–4 ảnh. Dùng khi video cần mặt.</p>
+          <div id="product-detail" class="hidden">
+            <div class="product-summary">
+              <img id="product-thumb" class="product-thumb" alt="Ảnh sản phẩm" />
+              <div class="product-meta">
+                <div id="product-title" class="product-title"></div>
+                <div class="meta-chips">
+                  <span id="product-id-badge" class="chip"></span>
+                  <span id="product-status-badge" class="chip chip-accent"></span>
                 </div>
-                <label class="btn ghost sm char-pick">
-                  Thêm ảnh
-                  <input id="char-photos" type="file" accept="image/*" multiple />
-                </label>
+                <div class="meta-line">
+                  <strong id="product-price" class="price-text"></strong>
+                  <span id="product-sold" class="muted-sm"></span>
+                </div>
               </div>
-              <div id="char-photo-grid" class="char-photo-grid"></div>
             </div>
-            <label class="check">
-              <input type="checkbox" id="char-default" checked />
-              Đặt làm mặc định
+
+            <div class="field-group">
+              <label for="select-sku">Phân loại (SKU)</label>
+              <select id="select-sku"></select>
+              <div id="sku-price-note" class="muted-xs"></div>
+            </div>
+
+            <div class="field-group">
+              <label for="input-confirmed-price">Giá xác nhận thủ công (tuỳ chọn)</label>
+              <input id="input-confirmed-price" type="text" placeholder="VD: 189.000đ (để trống nếu dùng giá trang)" />
+            </div>
+
+            <details class="details-box">
+              <summary>Xem mô tả &amp; thông số sản phẩm</summary>
+              <pre id="product-desc-preview" class="code-preview"></pre>
+            </details>
+
+            <div class="step-footer">
+              <button id="btn-next-images" class="btn btn-primary btn-block">Tiếp sang Bước 2: Chọn ảnh →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: ẢNH & NHÂN VẬT -->
+      <section id="panel-images" class="tab-panel" data-panel="images">
+        <div class="card">
+          <div class="card-head">
+            <h2>2. Chọn ảnh sản phẩm (<span id="selected-img-count">0</span>/6)</h2>
+            <div class="btn-row">
+              <button id="btn-img-suggest" class="btn btn-ghost btn-sm">Gợi ý tốt nhất</button>
+              <button id="btn-img-clear" class="btn btn-ghost btn-sm">Bỏ chọn</button>
+            </div>
+          </div>
+          <p class="muted-sm">Chọn tối đa 6 ảnh rõ sản phẩm nhất. Danh sách ảnh này sẽ được gửi chính xác sang ChatGPT và Grok.</p>
+          <div id="image-grid" class="image-grid"></div>
+          <div class="btn-row space-top">
+            <button id="btn-download-pack" class="btn btn-secondary btn-sm">Tải gói ảnh (.json + ảnh)</button>
+            <button id="btn-next-prompt" class="btn btn-primary btn-sm">Tiếp sang Bước 3: Prompt →</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Nhân vật (tuỳ chọn cho video có người mẫu)</h2>
+            <label class="toggle-inline">
+              <input id="chk-use-character" type="checkbox" />
+              <span>Dùng nhân vật</span>
             </label>
-            <div class="toolbar">
-              <button type="button" class="btn primary sm" id="btn-save-char">Lưu nhân vật</button>
-              <button type="button" class="btn ghost sm" id="btn-save-next-char">Lưu và thêm acc</button>
-              <button type="button" class="btn ghost sm" id="btn-new-char">Mới</button>
-            </div>
-            <ul id="char-list" class="char-list"></ul>
           </div>
-        </details>
-
-        <div class="card grok-card">
-          <div class="video-source">
-            <button type="button" class="video-thumb" id="video-thumb" aria-label="Chọn lại ảnh sản phẩm" title="Chọn lại ảnh sản phẩm">
-              <span aria-hidden="true">SP</span>
-              <img id="video-cover" referrerpolicy="no-referrer" alt="" hidden />
-            </button>
-            <div class="video-id">
-              <p class="video-title" id="video-title">Chưa có sản phẩm</p>
-              <div class="video-meta-row">
-                <span id="video-meta"></span>
-                <span class="pill soft" id="video-ready">Chưa đủ</span>
+          <div id="character-section">
+            <div class="input-row">
+              <select id="select-character" aria-label="Chọn nhân vật"></select>
+              <button id="btn-char-new" class="btn btn-ghost btn-sm">+ Mới</button>
+              <button id="btn-char-delete" class="btn btn-danger-ghost btn-sm">Xóa</button>
+            </div>
+            <div id="character-editor" class="sub-box hidden">
+              <div class="field-group">
+                <label for="input-char-name">Tên nhân vật</label>
+                <input id="input-char-name" type="text" placeholder="VD: MC Nữ Gia Dụng" />
+              </div>
+              <div class="field-group">
+                <label for="input-char-lock">Mô tả ngoại hình cố định (Character Lock)</label>
+                <textarea id="input-char-lock" rows="2" placeholder="VD: Cô gái Việt Nam 25 tuổi, tóc buộc gọn, mặc áo thun sáng màu"></textarea>
+              </div>
+              <div class="field-group">
+                <label for="input-char-files">Ảnh tham chiếu nhân vật (tối đa 4 ảnh)</label>
+                <input id="input-char-files" type="file" accept="image/*" multiple />
+                <div id="char-photo-preview" class="thumb-strip"></div>
+              </div>
+              <div class="btn-row">
+                <button id="btn-char-save" class="btn btn-primary btn-sm">Lưu nhân vật</button>
+                <button id="btn-char-cancel" class="btn btn-ghost btn-sm">Đóng</button>
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <ul class="checklist" id="grok-checklist" aria-label="Những thứ sẽ gửi">
-            <li data-key="product">SP</li>
-            <li data-key="images">Ảnh</li>
-            <li data-key="prompt">Prompt</li>
-            <li data-key="caption">Caption</li>
-            <li data-key="character">Mặt</li>
+      <!-- STEP 3: PROMPT MASTER V7 -->
+      <section id="panel-prompt" class="tab-panel" data-panel="prompt">
+        <div class="card">
+          <div class="card-head">
+            <h2>3. Tạo &amp; Duyệt Master Prompt V7</h2>
+            <span id="prompt-source-badge" class="chip">Chưa có</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="field-group">
+              <label for="select-duration">Thời lượng</label>
+              <select id="select-duration">
+                <option value="30">30 giây (Khuyên dùng)</option>
+                <option value="15">15 giây (Nhanh)</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="select-format">Định dạng cảnh</label>
+              <select id="select-format">
+                <option value="auto">Tự động</option>
+                <option value="hybrid">Có nhân vật (Hybrid)</option>
+                <option value="hands">Chỉ tay thao tác</option>
+                <option value="product">Tập trung sản phẩm</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="select-price-mode">Cách nói giá</label>
+              <select id="select-price-mode">
+                <option value="auto">Tự động theo dữ liệu</option>
+                <option value="soft_price">Chưa tới / Tầm</option>
+                <option value="exact_price">Đọc giá chính xác</option>
+                <option value="no_price">Bỏ giá</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="input-environment">Bối cảnh (tuỳ chọn)</label>
+              <input id="input-environment" type="text" placeholder="VD: Gian bếp gia đình Việt" />
+            </div>
+          </div>
+
+          <div class="action-grid">
+            <button id="btn-gen-api" class="btn btn-primary">Tạo bằng OpenAI API</button>
+            <button id="btn-gen-chatgpt-web" class="btn btn-secondary">Mở &amp; điền ChatGPT Web</button>
+          </div>
+          <div id="api-usage-line" class="muted-xs space-top hidden"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Master Prompt V7</h2>
+            <div class="btn-row">
+              <button id="btn-pull-chatgpt" class="btn btn-ghost btn-sm">Lấy từ tab GPT</button>
+              <button id="btn-paste-clipboard" class="btn btn-ghost btn-sm">Dán Clipboard</button>
+              <button id="btn-copy-prompt" class="btn btn-ghost btn-sm">Sao chép</button>
+            </div>
+          </div>
+
+          <div id="clipboard-preview-box" class="alert-box warn hidden">
+            <div class="alert-title">Nội dung Clipboard chưa đúng chuẩn V7</div>
+            <p id="clipboard-preview-reason" class="muted-sm"></p>
+            <pre id="clipboard-preview-text" class="code-preview"></pre>
+            <div class="btn-row">
+              <button id="btn-clipboard-force" class="btn btn-secondary btn-sm">Vẫn dùng nội dung này</button>
+              <button id="btn-clipboard-dismiss" class="btn btn-ghost btn-sm">Hủy</button>
+            </div>
+          </div>
+
+          <textarea id="textarea-master-prompt" rows="10" placeholder="Master Prompt V7 sẽ hiển thị tại đây. Bạn có thể chỉnh sửa trực tiếp rồi bấm Lưu."></textarea>
+
+          <div class="field-group space-top">
+            <label for="textarea-caption">Caption &amp; Hashtags TikTok</label>
+            <textarea id="textarea-caption" rows="3" placeholder="Caption bán hàng ngắn gọn + hashtags..."></textarea>
+          </div>
+
+          <div class="btn-row space-top">
+            <button id="btn-save-prompt" class="btn btn-secondary">Lưu Prompt</button>
+            <button id="btn-next-video" class="btn btn-primary">Tiếp sang Bước 4: Grok Video →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: GROK VIDEO -->
+      <section id="panel-video" class="tab-panel" data-panel="video">
+        <div class="card">
+          <div class="card-head">
+            <h2>4. Kiểm tra trước khi gửi Grok / Muse</h2>
+            <span id="video-state-badge" class="chip">Chưa gửi</span>
+          </div>
+
+          <ul class="checklist" id="grok-checklist">
+            <li id="chk-item-product" class="check-item"><span class="chk-dot"></span> Có sản phẩm hợp lệ</li>
+            <li id="chk-item-images" class="check-item"><span class="chk-dot"></span> Đã chọn ảnh sản phẩm (<span id="grok-img-count">0</span> ảnh)</li>
+            <li id="chk-item-character" class="check-item"><span class="chk-dot"></span> Ảnh nhân vật: <span id="grok-char-note">Không dùng</span></li>
+            <li id="chk-item-prompt" class="check-item"><span class="chk-dot"></span> Master Prompt V7 sẵn sàng (<span id="grok-prompt-len">0</span> ký tự)</li>
           </ul>
 
-          <div class="video-strip">
-            <div class="strip-head">
-              <p class="brief-k">Ảnh gửi Grok</p>
-              <span id="video-image-count"></span>
-              <button type="button" class="video-link" id="video-pick-images">Đổi ảnh</button>
-            </div>
-            <div class="selected-preview" id="selected-preview"></div>
+          <div class="field-group space-top">
+            <label>Ảnh sẽ đính kèm sang Grok (chính xác theo danh sách này)</label>
+            <div id="grok-image-strip" class="thumb-strip"></div>
           </div>
 
-          <div class="video-strip">
-            <p class="brief-k" id="grok-char-label">Ảnh nhân vật sẽ gửi kèm</p>
-            <div id="grok-char-photos" class="char-photo-grid"></div>
+          <div class="btn-row space-top">
+            <button id="btn-send-grok" class="btn btn-primary btn-block">Đưa vào chat Grok / Muse</button>
+          </div>
+          <div class="btn-row space-top-sm">
+            <button id="btn-open-grok-tab" class="btn btn-ghost btn-sm">Mở tab Grok</button>
+            <button id="btn-mark-video-done" class="btn btn-ghost btn-sm">Đánh dấu Video đã xong</button>
           </div>
 
-          <div class="action-row video-grok-actions">
-            <button type="button" class="btn ghost" id="btn-copy-grok-prompt">Sao chép prompt</button>
-            <button type="button" class="btn primary" id="btn-prepare-grok">Đưa vào chat Grok / Muse</button>
+          <div id="grok-result-box" class="alert-box info hidden space-top">
+            <div id="grok-result-title" class="alert-title"></div>
+            <p id="grok-result-detail" class="muted-sm"></p>
           </div>
-          <p class="hint" id="grok-duration-hint">Chưa có prompt. Viết hoặc dán ở tab Prompt, bấm Lưu, rồi gửi tại đây.</p>
-
-          <details class="video-fold">
-            <summary>Link chat Grok / Muse</summary>
-            <label for="grok-target">Dán link bot nếu muốn gửi đúng trang đó</label>
-            <input id="grok-target" type="url" spellcheck="false" placeholder="Để trống thì mở chat đang dùng" />
-            <p class="hint">Ví dụ grok.com/bot/… hoặc muse.ai/thread/new. Xóa link thì gửi vào chat Grok đang mở.</p>
-          </details>
-        </div>
-
-        <div class="card phone-card">
-          <div class="card-head">
-            <div>
-              <h2>Gửi về điện thoại</h2>
-              <p class="sub">Ảnh bìa, giá, link và video. Không gửi caption.</p>
-            </div>
-          </div>
-          <div class="phone-preview is-empty" id="video-caption">Chưa có sản phẩm để gửi.</div>
-          <div class="file-row">
-            <label class="btn ghost sm file-pick">
-              Chọn video
-              <input id="telegram-video" type="file" accept="video/mp4,video/quicktime,video/webm" />
-            </label>
-            <p class="file-name" id="telegram-video-name">Chưa chọn file video.</p>
-          </div>
-          <button type="button" class="btn primary btn-block" id="btn-telegram-send">Gửi về Telegram</button>
-          <p class="hint">Một thẻ: tên, giá, link. Kèm ảnh bìa hoặc video dưới 50MB. Caption đăng TikTok viết ở tab Prompt.</p>
         </div>
       </section>
 
-      <section class="tab-panel" id="panel-queue">
-        <div class="card bot-card">
-          <div class="bot-hero">
-            <div class="bot-mark" id="bot-mark" aria-hidden="true">TG</div>
-            <div class="bot-id">
-              <p class="bot-name" id="bot-name">Chưa nối bot</p>
-              <p class="bot-chat" id="bot-chat">Dán token từ @BotFather</p>
+      <!-- TAB: TELEGRAM -->
+      <section id="panel-telegram" class="tab-panel" data-panel="telegram">
+        <div class="card">
+          <div class="card-head">
+            <h2>Cấu hình Telegram Bot (Ghép nối an toàn)</h2>
+            <span id="tg-status-badge" class="chip">Tắt</span>
+          </div>
+
+          <div class="field-group">
+            <label for="input-tg-token">Bot Token (từ @BotFather)</label>
+            <input id="input-tg-token" type="password" placeholder="Dán token mới để thay đổi (để trống nếu giữ nguyên)" autocomplete="off" />
+          </div>
+
+          <div class="grid-2">
+            <label class="toggle-inline">
+              <input id="chk-tg-enabled" type="checkbox" />
+              <span>Bật nhận link</span>
+            </label>
+            <label class="toggle-inline">
+              <input id="chk-tg-autofetch" type="checkbox" />
+              <span>Tự lấy SP</span>
+            </label>
+            <label class="toggle-inline">
+              <input id="chk-tg-autoproduce" type="checkbox" />
+              <span>Tự Prompt + Grok</span>
+            </label>
+          </div>
+
+          <div class="field-group space-top">
+            <label for="input-tg-chatid">Chat ID được phép (nhập trực tiếp hoặc ghép bằng mã)</label>
+            <input id="input-tg-chatid" type="text" placeholder="Chưa ghép nối — nhập Chat ID hoặc gửi /pair MÃ cho bot" />
+          </div>
+
+          <div class="pair-box">
+            <div>
+              <div class="muted-xs">Mã ghép nối an toàn (gửi <code>/pair MÃ</code> cho bot):</div>
+              <strong id="tg-pair-code" class="pair-code">------</strong>
             </div>
-            <span class="pill soft" id="bot-pill">Tắt</span>
-          </div>
-          <p class="bot-hold" id="bot-hold" hidden></p>
-
-          <ol class="bot-pipeline" aria-label="Bot giúp những bước này">
-            <li>Link</li>
-            <li>Lấy SP</li>
-            <li>Grok</li>
-            <li>Kết quả</li>
-          </ol>
-          <p class="hint bot-value">Nhận link và lấy sản phẩm vẫn chạy. Bot không viết prompt mới. Công tắc dưới chỉ gửi sang Grok khi sản phẩm đã có prompt lưu sẵn.</p>
-          <button type="button" class="btn warn btn-block" id="btn-telegram-resume" hidden>Gỡ tạm dừng · chạy tiếp hàng đợi</button>
-
-          <label for="telegram-token">Token bot</label>
-          <div class="token-row">
-            <input id="telegram-token" type="password" autocomplete="off" spellcheck="false" placeholder="Dán token từ @BotFather" />
-            <button type="button" class="btn primary" id="btn-telegram-save">Lưu</button>
-          </div>
-          <p class="hint" id="telegram-state">Chưa có token.</p>
-
-          <div class="switch-list">
-            <label class="switch">
-              <span>
-                <strong>Nhận link</strong>
-                <em>Nghe tin khi Studio đang mở</em>
-              </span>
-              <input type="checkbox" id="telegram-enabled" />
-              <i aria-hidden="true"></i>
-            </label>
-            <label class="switch">
-              <span>
-                <strong>Tự lấy sản phẩm</strong>
-                <em>Dùng lại một tab TikTok nền, tự đóng khi xong</em>
-              </span>
-              <input type="checkbox" id="telegram-auto" checked />
-              <i aria-hidden="true"></i>
-            </label>
-            <label class="switch">
-              <span>
-                <strong>Gửi prompt đã lưu</strong>
-                <em id="telegram-route">Chỉ gửi sang Grok khi đã có prompt. Không viết prompt mới.</em>
-              </span>
-              <input type="checkbox" id="telegram-produce" checked />
-              <i aria-hidden="true"></i>
-            </label>
+            <button id="btn-tg-regen-code" class="btn btn-ghost btn-sm">Đổi mã</button>
           </div>
 
-          <div class="bot-actions">
-            <button type="button" class="btn ghost sm" id="btn-telegram-poll">Kéo ngay</button>
-            <button type="button" class="video-link" id="btn-telegram-reset">Đổi máy</button>
+          <div id="tg-pending-pair" class="alert-box warn hidden space-top">
+            <div class="alert-title">Có yêu cầu ghép nối mới đang chờ xác nhận</div>
+            <p id="tg-pending-pair-info" class="muted-sm"></p>
+            <div class="btn-row">
+              <button id="btn-tg-confirm-pair" class="btn btn-primary btn-sm">Xác nhận ghép nối</button>
+              <button id="btn-tg-reject-pair" class="btn btn-ghost btn-sm">Từ chối</button>
+            </div>
           </div>
 
-          <details class="video-fold">
-            <summary>Cách nối + lệnh trên điện thoại</summary>
-            <p class="hint">Tạo bot với @BotFather, dán token, bật Nhận link, nhắn bot một tin từ điện thoại. Studio mở thì nghe liên tục. Dưới ô nhập có nút Hàng đợi và Hướng dẫn. Laptop tắt thì Telegram giữ link khoảng 24 giờ.</p>
-          </details>
+          <div class="btn-row space-top">
+            <button id="btn-tg-save" class="btn btn-primary btn-sm">Lưu cấu hình</button>
+            <button id="btn-tg-poll" class="btn btn-secondary btn-sm">Kiểm tra tin mới</button>
+            <button id="btn-tg-delete-webhook" class="btn btn-danger-ghost btn-sm" title="Chỉ bấm khi bot đang bị dính webhook từ nơi khác">Xóa Webhook</button>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <div>
-              <h2>Hàng đợi sản xuất</h2>
-              <p class="sub" id="queue-summary">Chưa có link</p>
+            <h2>Hàng đợi Telegram (<span id="tg-queue-count">0</span>)</h2>
+            <div class="btn-row">
+              <button id="btn-tg-drain" class="btn btn-primary btn-sm">Chạy hàng đợi</button>
+              <button id="btn-tg-clear-done" class="btn btn-ghost btn-sm">Dọn đã xong</button>
             </div>
-            <button type="button" class="btn ghost sm" id="btn-telegram-clear">Xóa đã xong</button>
           </div>
-          <div class="toolbar">
-            <button type="button" class="btn primary sm" id="btn-telegram-next">Lấy tiếp</button>
-            <button type="button" class="btn ghost sm" id="btn-telegram-drain">Lấy hết</button>
-          </div>
-          <p class="queue-empty" id="queue-empty">Chia sẻ link Shop cho bot. Mỗi dòng sẽ hiện bước: chờ → lấy SP. Grok chỉ chạy khi đã có prompt lưu sẵn.</p>
-          <ul id="telegram-queue" class="project-list queue-list" hidden></ul>
-          <details class="video-fold">
-            <summary>Hàng chạy thế nào</summary>
-            <p class="hint">Gặp captcha, bot báo qua Telegram, giữ tab và bỏ qua link đó để chạy tiếp. Bấm Mở captcha tại sản phẩm cần xử lý, giải tay rồi bấm Tiếp tục trên cùng dòng. Studio cũng giữ các tab bạn đã mở xem, tab lỗi hoặc thiếu dữ liệu.</p>
-            <p class="hint">Hết 12 phút chờ Grok, bot báo đã gửi hoặc chưa gửi prompt, đánh dấu Cần kiểm tra rồi chạy tiếp. Bot chờ Grok hết bận trước khi gửi prompt mới. Kiểm tra video trước khi bấm Đưa Grok để tránh tạo trùng. Xóa đã xong giữ các mục Cần kiểm tra.</p>
-            <p class="hint">Bot gửi ảnh bìa, giá và link. Không gửi caption hay hashtag. File video gửi tay ở tab Video.</p>
-          </details>
+          <div id="tg-queue-list" class="queue-list"></div>
         </div>
       </section>
 
-      <!-- HISTORY -->
-      <section class="tab-panel" id="panel-history">
+      <!-- TAB: CÀI ĐẶT & NHẬT KÝ -->
+      <section id="panel-settings" class="tab-panel" data-panel="settings">
         <div class="card">
           <div class="card-head">
-            <h2>Dự án</h2>
-            <button type="button" class="btn ghost sm" id="btn-refresh-projects">Làm mới</button>
+            <h2>Cài đặt OpenAI &amp; Đường dẫn Web</h2>
           </div>
-          <ul id="project-list" class="project-list"></ul>
+
+          <div class="field-group">
+            <label for="input-openai-key">OpenAI API Key (chỉ lưu cục bộ trong trình duyệt)</label>
+            <input id="input-openai-key" type="password" placeholder="sk-..." autocomplete="off" />
+          </div>
+
+          <div class="grid-2">
+            <div class="field-group">
+              <label for="select-openai-model">Model OpenAI</label>
+              <select id="select-openai-model">
+                <option value="gpt-5.4-mini">gpt-5.4-mini (Nhanh, tiết kiệm)</option>
+                <option value="gpt-5.4">gpt-5.4 (Chất lượng cao)</option>
+                <option value="gpt-4.1">gpt-4.1</option>
+                <option value="gpt-4o">gpt-4o</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="toggle-inline space-top-md">
+                <input id="chk-send-images-api" type="checkbox" checked />
+                <span>Gửi ảnh SP kèm API</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="input-chatgpt-url">URL ChatGPT Project / Chat</label>
+            <input id="input-chatgpt-url" type="url" placeholder="https://chatgpt.com/" />
+          </div>
+
+          <div class="field-group">
+            <label for="input-grok-url">URL Grok / Muse</label>
+            <input id="input-grok-url" type="url" placeholder="https://grok.com/" />
+          </div>
+
+          <div class="btn-row space-top">
+            <button id="btn-save-settings" class="btn btn-primary">Lưu cài đặt</button>
+          </div>
         </div>
 
-        <details class="card log-fold">
-          <summary>
-            <span>Nhật ký hoạt động</span>
-            <button type="button" class="btn ghost sm" id="btn-clear-log">Xóa</button>
-          </summary>
-          <pre id="log" class="log"></pre>
-        </details>
+        <div class="card">
+          <div class="card-head">
+            <h2>Nhật ký hệ thống (<span id="log-count">0</span>/500)</h2>
+            <div class="btn-row">
+              <select id="select-log-filter" class="select-sm" aria-label="Lọc nhật ký">
+                <option value="all">Tất cả</option>
+                <option value="error">Lỗi</option>
+                <option value="warn">Cảnh báo</option>
+                <option value="success">Thành công</option>
+              </select>
+              <button id="btn-log-refresh" class="btn btn-ghost btn-sm">Tải lại</button>
+            </div>
+          </div>
+          <pre id="log-viewer" class="log-viewer">Chưa có nhật ký.</pre>
+          <div class="btn-row space-top">
+            <button id="btn-log-export-json" class="btn btn-secondary btn-sm">Xuất .JSON</button>
+            <button id="btn-log-export-txt" class="btn btn-secondary btn-sm">Xuất .TXT</button>
+            <button id="btn-log-clear" class="btn btn-danger-ghost btn-sm">Xóa nhật ký</button>
+          </div>
+        </div>
       </section>
     </main>
+
+    <!-- Toast -->
+    <div id="studio-toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script type="module" src="sidepanel.js"></script>
