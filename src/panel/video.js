@@ -8,26 +8,6 @@ import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
 import { buildCompactScenesFromMasterPrompt } from "../core/director-scenes.js";
-import { selectProductImagesForGrok, grokRefSummary, cleanRefsActive } from "../core/grok-refs.js";
-
-// v3.6.0: product refs actually attached to Grok (clean studio refs first, raw listing photos capped to 2 in scene modes).
-function grokProductRefs(p) {
-  const mode = $("select-duration")?.value || "";
-  const sceneMode = ["gpt-director", "auto-split3", "30-split3", "30-split"].includes(mode);
-  return selectProductImagesForGrok(p, { capRaw: sceneMode });
-}
-function grokCapProductRefs() {
-  return ["gpt-director", "auto-split3", "30-split3", "30-split"].includes($("select-duration")?.value || "");
-}
-function renderGrokRefSummary() {
-  const el = $("grok-ref-summary");
-  if (!el) return;
-  const p = state.currentProject;
-  if (!p?.productId) { el.textContent = ""; return; }
-  const char = activeCharacter();
-  const withCharacter = !p.characterDisabled && extractCharacterPhotos(char).length > 0;
-  el.textContent = grokRefSummary(p, { capRaw: grokCapProductRefs(), withCharacter });
-}
 
 function renderVideoPanel() {
   const p = state.currentProject;
@@ -51,8 +31,7 @@ function renderVideoPanel() {
   }
 
   if (strip) {
-    renderGrokRefSummary();
-    const imgs = p?.productId && cleanRefsActive(p) ? grokProductRefs(p).images : grokProductRefs(p || {}).images;
+    const imgs = p?.selectedImages || [];
     const char = activeCharacter();
     const charImgs = extractCharacterPhotos(char);
     if (!imgs.length && !charImgs.length) {
@@ -87,7 +66,7 @@ export function initVideoPanel() {
       setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
       return;
     }
-    const selectedImages = grokProductRefs(p).images;
+    const selectedImages = p.selectedImages || [];
     if (!selectedImages.length) {
       setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
       return;
@@ -112,7 +91,6 @@ export function initVideoPanel() {
         masterPrompt,
         caption: $("textarea-caption")?.value?.trim() || "",
         sourceImageUrls: selectedImages,
-        capProductRefs: grokCapProductRefs(),
         characterDataUrls,
         format: $("select-format")?.value || "auto",
         manual: true,
@@ -166,7 +144,7 @@ async function sendSplitSceneToGrok(part, btnId) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = grokProductRefs(p).images;
+  const selectedImages = p.selectedImages || [];
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
@@ -224,7 +202,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = grokProductRefs(p).images;
+  const selectedImages = p.selectedImages || [];
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
@@ -366,7 +344,7 @@ async function sendDirectorSceneToGrok(index, btn) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = grokProductRefs(p).images;
+  const selectedImages = p.selectedImages || [];
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;

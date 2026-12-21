@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.6.2 — Bỏ phần tạo ảnh SP sạch ở Bước 2 (2026-12-21)
+
+- Gỡ hoàn toàn thẻ "Ảnh SP sạch gửi Grok (Tiết kiệm)" ở Bước 2 (nút "Tạo 2 ảnh SP sạch (OpenAI)", "Xóa ảnh sạch", công tắc "Ưu tiên gửi ảnh sạch", trạng thái và ảnh thu nhỏ). Bước 2 trở lại như v3.5.0: chỉ chọn ảnh sản phẩm gốc và nhân vật.
+- Gỡ xử lý tạo ảnh sạch ở nền (GENERATE_CLEAN_REFS, SET_CLEAN_REFS_PREFS) và các hằng CHEAP_IMAGE_* trong gpt-image.js.
+- Gửi Grok trở lại dùng đúng danh sách ảnh sản phẩm đã chọn như v3.5.0 (không ưu tiên ảnh sạch, không giới hạn 2 ảnh gốc). Xóa src/core/grok-refs.js và dòng tóm tắt ảnh ở Bước 4.
+- Xóa kiểm thử scripts/test-clean-refs.mjs.
+- Giữ nguyên toàn bộ tính năng v3.5.0 (GPT Director 2–4 cảnh, auto-duration, Prompt 2 tầng, xem trước lời thoại tiếng Việt, link Project Grok tùy chỉnh, gpt-6.2-sol mặc định, văn phong @linatran121).
+- Ảnh sạch đã lưu trước đây trong dự án (cleanProductImages) không còn được dùng.
+
+
+## 3.6.1 — Đổi model ảnh sạch sang gpt-image-2.5-sunburst (2026-12-21)
+
+- OpenAI đã ngừng gpt-image-1, gpt-image-1-mini và gpt-image-1.5. Ảnh SP sạch ở Bước 2 giờ dùng mặc định gpt-image-2.5-sunburst với quality "low", vẫn tạo 2 góc (Chính diện + Góc 3/4).
+- Thứ tự dự phòng cho ảnh sạch: gpt-image-2.5-sunburst, gpt-image-2.6-sunburst, gpt-image-2.
+- Danh sách dự phòng ảnh cũ (IMAGE_MODEL_FALLBACKS) thay gpt-image-1.5 bằng gpt-image-2.
+- Dòng mô tả ở Bước 2 và trạng thái đang tạo ghi gpt-image-2.5-sunburst (low).
+
+
 ## 3.6.0 — Ảnh SP sạch gửi Grok bằng model ảnh rẻ nhất (2026-12-21)
 
 - **Mới: thẻ "Ảnh SP sạch gửi Grok (Tiết kiệm)" ở Bước 2 (Ảnh)**, ngay dưới lưới ảnh sản phẩm.

@@ -149,23 +149,6 @@
           </div>
         </div>
 
-        <div class="card clean-ref-card" id="clean-ref-card">
-          <div class="card-head">
-            <h2>Ảnh SP sạch gửi Grok (Tiết kiệm)</h2>
-            <label class="toggle-inline">
-              <input id="chk-use-clean-refs" type="checkbox" checked />
-              <span>Ưu tiên gửi ảnh sạch</span>
-            </label>
-          </div>
-          <p class="muted-sm">Tạo 2 ảnh studio sạch nền (bỏ hộp, dây điện, chữ shop) bằng gpt-image-1-mini để Grok không bị lỗi biến hình sản phẩm.</p>
-          <div class="btn-row space-top-sm">
-            <button id="btn-generate-clean-refs" class="btn btn-secondary btn-sm" type="button">Tạo 2 ảnh SP sạch (OpenAI)</button>
-            <button id="btn-clear-clean-refs" class="btn btn-ghost btn-sm" type="button">Xóa ảnh sạch</button>
-          </div>
-          <p id="clean-ref-status" class="muted-xs space-top-sm">Chưa có ảnh SP sạch.</p>
-          <div id="clean-ref-preview" class="thumb-strip clean-ref-preview"></div>
-        </div>
-
         <div class="card">
           <div class="card-head">
             <h2>Nhân vật (tuỳ chọn cho video có người mẫu)</h2>
@@ -364,7 +347,6 @@
           <div class="field-group space-top">
             <label>Ảnh sẽ đính kèm sang Grok (chính xác theo danh sách này)</label>
             <div id="grok-image-strip" class="thumb-strip"></div>
-            <p id="grok-ref-summary" class="muted-xs space-top-sm"></p>
           </div>
 
           <div class="btn-row space-top">
