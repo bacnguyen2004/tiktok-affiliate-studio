@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.6.0 — Ảnh SP sạch gửi Grok bằng model ảnh rẻ nhất (2026-12-21)
+
+- **Mới: thẻ "Ảnh SP sạch gửi Grok (Tiết kiệm)" ở Bước 2 (Ảnh)**, ngay dưới lưới ảnh sản phẩm.
+  - Nút "Tạo 2 ảnh SP sạch (OpenAI)" tạo 2 ảnh studio nền sạch: Chính diện và Góc 3/4, dùng các ảnh sản phẩm đang chọn làm tham chiếu. Model mặc định là gpt-image-1-mini với quality "low" để tốn ít chi phí nhất; nếu model không dùng được thì lần lượt thử gpt-image-1.5, gpt-image-1, gpt-image-2.5-sunburst.
+  - Nút "Xóa ảnh sạch", công tắc "Ưu tiên gửi ảnh sạch" (bật sẵn), dòng trạng thái và ảnh thu nhỏ kèm nhãn góc.
+  - Ảnh sạch được lưu vào dự án (cleanProductImages, useCleanRefsForGrok) nên vẫn còn sau khi tải lại.
+  - Prompt tạo ảnh cấm rõ hộp đóng gói, hộp carton, dây điện cuộn/lỏng/lủng lẳng, phễu hay phụ kiện không liên quan, sticker/banner khuyến mãi của shop; giữ đúng thân, màu, nắp, tay cầm và đế sạch của sản phẩm.
+- **Ưu tiên ảnh khi gửi Grok**: nếu có ảnh sạch và công tắc đang bật, Grok chỉ nhận 1–2 ảnh SP sạch thay cho ảnh listing gốc. Nếu chưa có ảnh sạch, các chế độ đạo diễn/tách cảnh chỉ gửi tối đa 2 ảnh SP gốc đầu tiên thay vì 4–6 ảnh. Cảnh cận SP vẫn không gửi ảnh nhân vật. Ảnh sạch không ghi đè danh sách ảnh đã chọn của dự án.
+- **Bước 4** có dòng tóm tắt ảnh sẽ gửi, ví dụ "Đang dùng: 2 ảnh SP sạch (OpenAI) + ảnh nhân vật" hoặc "Đang dùng: 2 ảnh SP gốc (nên tạo ảnh sạch ở Bước 2)", và dải ảnh xem trước hiện đúng các ảnh sẽ gửi.
+- **Kiểm thử**: thêm scripts/test-clean-refs.mjs.
+
+
 ## 3.5.0 — GPT API Director Mode: GPT tự đạo diễn 2–4 cảnh với prompt Grok ngắn, tích cực (2026-12-21)
 
 - **Mới: chế độ "GPT tự đạo diễn — Linh hoạt 2–4 cảnh (Khuyên dùng)"** (gpt-director), nằm đầu danh sách thời lượng ở Bước 3.

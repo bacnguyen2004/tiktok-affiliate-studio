@@ -40,7 +40,7 @@ import {
 } from "./core/content-engine.js";
 
 import { buildGrokChatText, grokAttachCharacter, grokChatUrl, grokFreshChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns, readStoredGrokTarget } from "./core/grok-chat.js";
-import { BEST_IMAGE_MODEL, PRODUCT_ANGLE_VIEWS, editProductAngles, editProductStill, fetchImageBlobs, IMAGE_MODEL_FALLBACKS } from "./core/gpt-image.js";
+import { BEST_IMAGE_MODEL, PRODUCT_ANGLE_VIEWS, editProductAngles, editProductStill, fetchImageBlobs, IMAGE_MODEL_FALLBACKS, CHEAP_IMAGE_MODEL_FALLBACKS, CHEAP_IMAGE_QUALITY, selectAngleViews } from "./core/gpt-image.js";
 import { fillGrokComposer } from "./content/grok-fill.js";
 import { grokWaitFailure, waitForGrokVideoReady, waitIfGrokBusy } from "./core/grok-wait.js";
 import { fillChatGptComposer } from "./content/chatgpt-fill.js";
@@ -1399,6 +1399,65 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg.type === "PREPARE_GROK") return reply(prepareGrok(msg));
+
+  if (msg.type === "GENERATE_CLEAN_REFS") {
+    return reply(
+      (async () => {
+        const stored = await chrome.storage.local.get(["openaiApiKey"]);
+        const apiKey = String(stored.openaiApiKey || "").trim();
+        if (!apiKey) return { ok: false, error: "Chưa có API key. Mở Cài đặt và dán key OpenAI." };
+        const project = msg.productId ? await getProject(msg.productId) : null;
+        if (!project?.product) return { ok: false, error: "Chưa có sản phẩm. Lấy sản phẩm trước." };
+        const urls = (msg.imageUrls || project.selectedImages || []).filter(Boolean).slice(0, 6);
+        if (!urls.length) return { ok: false, error: "Chọn ít nhất 1 ảnh sản phẩm gốc trước." };
+        const views = selectAngleViews(Math.min(2, Math.max(1, Number(msg.maxAngles) || 2)));
+        const blobs = await fetchImageBlobs(urls, { limit: 6 });
+        if (!blobs.length) return { ok: false, error: "Không tải được ảnh SP gốc. Thử lại sau." };
+        const quality = ["low", "medium"].includes(msg.quality) ? msg.quality : CHEAP_IMAGE_QUALITY;
+        let lastError = "";
+        for (const model of CHEAP_IMAGE_MODEL_FALLBACKS) {
+          try {
+            log("[gpt-image] clean refs model=" + model + " angles=" + views.length + " quality=" + quality);
+            const stills = await editProductAngles({ apiKey, images: blobs, views, model, quality });
+            const cleanProductImages = stills.map((s) => ({ id: s.id, label: s.label, dataUrl: s.dataUrl, model: s.model || model }));
+            const latest = await getProject(project.productId);
+            if (!latest?.product || latest.fetchId !== project.fetchId) return { ok: false, error: "Sản phẩm đã thay đổi khi tạo ảnh. Hãy mở lại sản phẩm." };
+            const saved = await setProjectStatus(project.productId, latest.status, {
+              cleanProductImages,
+              useCleanRefsForGrok: latest.useCleanRefsForGrok !== false,
+              cleanRefsAt: new Date().toISOString(),
+            });
+            return {
+              ok: true,
+              project: saved,
+              model: cleanProductImages[0]?.model || model,
+              cleanProductImages,
+              message: "Đã tạo " + cleanProductImages.length + " ảnh SP sạch bằng " + (cleanProductImages[0]?.model || model) + " (quality " + quality + ").",
+            };
+          } catch (e) {
+            lastError = e.message || String(e);
+            log("[gpt-image] clean refs fail " + model + ": " + lastError);
+            if (!/model|not found|invalid|does not exist|unsupported|access|verif/i.test(lastError)) break;
+          }
+        }
+        return { ok: false, error: lastError || "GPT Images lỗi." };
+      })()
+    );
+  }
+
+  if (msg.type === "SET_CLEAN_REFS_PREFS") {
+    return reply(
+      (async () => {
+        const project = msg.productId ? await getProject(msg.productId) : null;
+        if (!project?.product) return { ok: false, error: "Chưa có sản phẩm." };
+        const patch = {};
+        if (typeof msg.useCleanRefsForGrok === "boolean") patch.useCleanRefsForGrok = msg.useCleanRefsForGrok;
+        if (msg.clear === true) patch.cleanProductImages = [];
+        const saved = await setProjectStatus(project.productId, project.status, patch);
+        return { ok: true, project: saved };
+      })()
+    );
+  }
 
   if (msg.type === "GENERATE_PRODUCT_STILL") {
     return reply(

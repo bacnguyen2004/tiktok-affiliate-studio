@@ -138,7 +138,7 @@ ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh
 const promptJs = read("src/panel/prompt.js");
 ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
 ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.5.0" && JSON.parse(read("package.json")).version === "3.5.0", "version 3.5.0 (2-scene block)");
+ok(JSON.parse(read("manifest.json")).version === "3.6.0" && JSON.parse(read("package.json")).version === "3.6.0", "version 3.6.0 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
 
@@ -236,7 +236,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
     "10s send buttons labelled");
   ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
   ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
-  ok(JSON.parse(read("manifest.json")).version === "3.5.0" && JSON.parse(read("package.json")).version === "3.5.0", "version 3.5.0 (3-scene block)");
+  ok(JSON.parse(read("manifest.json")).version === "3.6.0" && JSON.parse(read("package.json")).version === "3.6.0", "version 3.6.0 (3-scene block)");
 }
 
 
@@ -287,7 +287,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const pj = read("src/panel/prompt.js");
   ok(pj.includes("extractVoiceoverPreview") && pj.includes("refreshVoiceoverPreview()"), "prompt panel renders voice preview");
   ok(/\.voice-preview\b/.test(read("src/sidepanel.css")), "voice preview styled");
-  ok(JSON.parse(read("manifest.json")).version === "3.5.0", "version 3.5.0");
+  ok(JSON.parse(read("manifest.json")).version === "3.6.0", "version 3.6.0");
 }
 
 
@@ -350,7 +350,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(drawerStart < html.indexOf('id="split-scenes-box"'), "per-scene prompts inside technical drawer");
   ok(html.includes("Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)"), "drawer title");
   ok(html.includes('id="details-prompt-advanced"'), "advanced options collapsed group");
-  ok(JSON.parse(read("manifest.json")).version === "3.5.0", "version 3.5.0");
+  ok(JSON.parse(read("manifest.json")).version === "3.6.0", "version 3.6.0");
 }
 
 console.log("Split scenes and voiceover preview OK: " + checks + " checks");

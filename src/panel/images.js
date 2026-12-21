@@ -118,6 +118,22 @@ export function initImagesPanel() {
   onStateChange(() => {
     renderImageGrid();
     renderCharacterControls();
+    renderCleanRefs();
+  });
+
+  $("btn-generate-clean-refs")?.addEventListener("click", () => generateCleanRefs());
+  $("btn-clear-clean-refs")?.addEventListener("click", async () => {
+    const p = state.currentProject;
+    if (!p?.productId) return;
+    const res = await sendBg({ type: "SET_CLEAN_REFS_PREFS", productId: p.productId, clear: true });
+    if (res?.ok && res.project) { state.currentProject = res.project; notifyStateChange(); showToast("Đã xóa ảnh SP sạch.", "success"); }
+    else setBanner(res?.error || "Không xóa được ảnh sạch.", "error");
+  });
+  $("chk-use-clean-refs")?.addEventListener("change", async (ev) => {
+    const p = state.currentProject;
+    if (!p?.productId) return;
+    const res = await sendBg({ type: "SET_CLEAN_REFS_PREFS", productId: p.productId, useCleanRefsForGrok: !!ev.target.checked });
+    if (res?.ok && res.project) { state.currentProject = res.project; notifyStateChange(); }
   });
 
   $("btn-img-suggest")?.addEventListener("click", async () => {
@@ -247,4 +263,76 @@ export function initImagesPanel() {
       await refreshCharacters();
     }
   });
+}
+
+// v3.6.0: clean studio product refs for Grok (cheapest OpenAI image model).
+function renderCleanRefs() {
+  const p = state.currentProject;
+  const chk = $("chk-use-clean-refs");
+  const status = $("clean-ref-status");
+  const strip = $("clean-ref-preview");
+  const clearBtn = $("btn-clear-clean-refs");
+  const clean = Array.isArray(p?.cleanProductImages) ? p.cleanProductImages.filter((x) => x && x.dataUrl) : [];
+  if (chk) {
+    chk.checked = p?.useCleanRefsForGrok !== false;
+    chk.disabled = !p?.productId;
+  }
+  if (clearBtn) clearBtn.disabled = !clean.length;
+  if (status) {
+    status.textContent = !p?.productId
+      ? "Chọn sản phẩm ở Bước 1 trước."
+      : clean.length
+        ? "Đã có " + clean.length + " ảnh SP sạch (" + (clean[0].model || "OpenAI") + ")" + (p.useCleanRefsForGrok === false ? " — đang tắt ưu tiên, Grok dùng ảnh gốc." : " — sẽ ưu tiên gửi sang Grok.")
+        : "Chưa có ảnh SP sạch.";
+  }
+  if (strip) {
+    strip.textContent = "";
+    for (const img of clean) {
+      const item = document.createElement("div");
+      item.className = "clean-ref-item";
+      const el = document.createElement("img");
+      el.src = img.dataUrl;
+      el.alt = img.label || "Ảnh SP sạch";
+      const lab = document.createElement("span");
+      lab.textContent = img.label || "";
+      item.append(el, lab);
+      strip.appendChild(item);
+    }
+  }
+}
+
+async function generateCleanRefs() {
+  const p = state.currentProject;
+  if (!p?.productId) {
+    setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
+    return;
+  }
+  if (!(p.selectedImages || []).length) {
+    setBanner("Chọn ít nhất 1 ảnh sản phẩm trước khi tạo ảnh sạch.", "warning");
+    return;
+  }
+  const btn = $("btn-generate-clean-refs");
+  if (btn) btn.disabled = true;
+  const status = $("clean-ref-status");
+  if (status) status.textContent = "Đang tạo 2 ảnh SP sạch bằng gpt-image-1-mini... (có thể mất 1–2 phút)";
+  setBanner("Đang tạo 2 ảnh SP sạch (Chính diện + Góc 3/4) bằng OpenAI...", "info");
+  try {
+    const res = await sendBg({
+      type: "GENERATE_CLEAN_REFS",
+      productId: p.productId,
+      imageUrls: p.selectedImages || [],
+      cheap: true,
+      maxAngles: 2,
+    });
+    if (!res?.ok) {
+      setBanner(res?.error || "Không tạo được ảnh SP sạch.", "error");
+      renderCleanRefs();
+      return;
+    }
+    if (res.project) state.currentProject = res.project;
+    notifyStateChange();
+    setBanner(res.message || "Đã tạo ảnh SP sạch.", "success");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }

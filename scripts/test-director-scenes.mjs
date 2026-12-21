@@ -129,6 +129,6 @@ ok(videoJs.includes("compactDirectorPrompt: true") && videoJs.includes("skipChar
 const bg = read("src/background.js");
 ok(bg.includes('msg.durationMode === "gpt-director" || msg.directorMode === true'), "GENERATE_PACK branches to director mode");
 ok(bg.includes("directorScenes: plan.scenes") && bg.includes("directorRationale: plan.rationale"), "director scenes saved on the project");
-ok(JSON.parse(read("manifest.json")).version === "3.5.0" && JSON.parse(read("package.json")).version === "3.5.0", "version 3.5.0");
+ok(JSON.parse(read("manifest.json")).version === "3.6.0" && JSON.parse(read("package.json")).version === "3.6.0", "version 3.6.0");
 
 console.log("GPT Director scenes passed: " + checks + " checks.");

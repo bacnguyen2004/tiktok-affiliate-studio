@@ -7,6 +7,16 @@ export const IMAGE_MODEL_FALLBACKS = [
   "gpt-image-1.5",
 ];
 
+/** v3.6.0: cheapest OpenAI image model for clean studio product refs. */
+export const CHEAP_IMAGE_MODEL = "gpt-image-1-mini";
+export const CHEAP_IMAGE_MODEL_FALLBACKS = [
+  "gpt-image-1-mini",
+  "gpt-image-1.5",
+  "gpt-image-1",
+  "gpt-image-2.5-sunburst",
+];
+export const CHEAP_IMAGE_QUALITY = "low";
+
 const PRODUCT_LOCK = [
   "Photorealistic product photography for TikTok Shop reference. Vertical 9:16.",
   "The attached listing photos are the ONLY authority: exact shape, color, materials, opacity, logos, labels, proportions and parts.",
@@ -15,6 +25,8 @@ const PRODUCT_LOCK = [
   "No hands, no people, no faces, no lifestyle props, no suitcase, no food.",
   "STRICTLY FORBIDDEN: transparent/glass/cutaway bodies, any liquid/tea/steam/contents, price tags, captions, watermarks, burned-in text.",
   "Do not mix materials (e.g. plastic in refs must not become steel or glass).",
+  "Show only the product itself on a clean studio background: remove any packaging boxes, cardboard boxes, gift boxes, coiled, loose or dangling power cords and cables, funnels or extra unrelated props and accessories, and promotional shop stickers, sale badges, banners, frames or shop logos from the listing photos.",
+  "Keep the exact product body, color, lid, handle and a clean base exactly as in the refs.",
 ].join(" ");
 
 /** Four separate angles — same as v2.6.27, with stronger identity lock. */
@@ -112,6 +124,12 @@ export async function editProductStill({
     revisedPrompt: row?.revised_prompt || "",
     usage: data?.usage || null,
   };
+}
+
+/** First N angle views (default 2: front + three-quarter). */
+export function selectAngleViews(angles = 2) {
+  const n = Math.min(PRODUCT_ANGLE_VIEWS.length, Math.max(1, Number(angles) || 2));
+  return PRODUCT_ANGLE_VIEWS.slice(0, n);
 }
 
 export async function editProductAngles({

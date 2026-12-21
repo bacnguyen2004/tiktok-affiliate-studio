@@ -22,6 +22,7 @@ import { fitGrokDuration } from "../core/grok-timing.js";
 import { isSingleShotPrompt, isHandsOnlyCloseupPrompt } from "../core/split-scenes.js";
 import { SINGLE_SHOT_RULE } from "../core/video-quality.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
+import { selectProductImagesForGrok } from "../core/grok-refs.js";
 
 const characterPhotos = extractCharacterPhotos;
 
@@ -74,7 +75,13 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       ...((msg.imageUrls || []).filter((url) => typeof url === "string" && /^https?:\/\//.test(url))),
     ].filter(Boolean);
     const preferredHttps = explicitHttps.length ? explicitHttps : (project.selectedImages || []);
-    const sourceImageUrls = resolveProductImageUrls(project.product, preferredHttps, 6);
+    let sourceImageUrls = resolveProductImageUrls(project.product, preferredHttps, 6);
+    // v3.6.0: prefer 1–2 clean studio refs; otherwise cap raw listing photos to the top 2 in scene modes.
+    const sceneMode = msg.compactDirectorPrompt === true || msg.singleShot === true || Number(msg.sceneCount) > 1 || msg.scenePart != null;
+    const refPick = selectProductImagesForGrok(project, { selectedImages: sourceImageUrls, capRaw: sceneMode || msg.capProductRefs === true });
+    const usingCleanRefs = refPick.kind === "clean";
+    if (usingCleanRefs) sourceImageUrls = refPick.images;
+    else if (sceneMode || msg.capProductRefs === true) sourceImageUrls = refPick.images;
     if (!sourceImageUrls.length) {
       return { ok: false, error: "Chọn ít nhất 1 ảnh đúng sản phẩm này (trong bộ sưu tập) trước khi đưa Grok." };
     }
@@ -196,8 +203,7 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     if (latest && latest.fetchId === project.fetchId) {
       const ready = webDraft ? fill.sent : fill.filled && fill.allFilesReady;
       await setProjectStatus(project.productId, ready ? ProjectStatus.GROK_PREPARED : latest.status, {
-        selectedImages: packed.sourceUrls,
-        product: { ...latest.product, selectedImages: packed.sourceUrls },
+        ...(usingCleanRefs ? {} : { selectedImages: packed.sourceUrls, product: { ...latest.product, selectedImages: packed.sourceUrls } }),
         grokSubmittedAt: fill.sent ? new Date().toISOString() : (latest.grokSubmittedAt || null),
         grokTabId: grokTabId || latest.grokTabId || 0,
         prompts: {

@@ -866,3 +866,8 @@ code { font-family: var(--mono); font-size: 0.95em; color: #ffd1da; }
 .director-dialogue { font-size: 13px; line-height: 1.45; }
 .director-prompt-text { width: 100%; box-sizing: border-box; font-size: 12px; line-height: 1.4; resize: vertical; }
 #voice-preview-badge { white-space: normal; max-width: 100%; }
+
+/* v3.6.0 clean product refs */
+.clean-ref-preview .clean-ref-item { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
+.clean-ref-preview .clean-ref-item img { width: 64px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+#grok-ref-summary { margin-top: 6px; }
