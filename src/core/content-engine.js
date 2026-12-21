@@ -1938,8 +1938,8 @@ export function applyVideoQualityRules(masterPrompt) {
   const character = (text.match(/\nCHARACTER\n([\s\S]*?)\n+ENVIRONMENT\n/) || [])[1] || "";
   const facelessProduct = /No person and no hands/i.test(character);
   const hands = /Hands-only UGC|Faceless POV|No on-camera presenter/i.test(character);
-  const singleShot = text.includes(SINGLE_SHOT_RULE) || /SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3/.test(text);
-  const handsOnlyCloseup = text.includes("SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3");
+  const singleShot = text.includes(SINGLE_SHOT_RULE) || /SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3/.test(text);
+  const handsOnlyCloseup = /SINGLE CONTINUOUS \d+-SECOND SHOT \(Part 2 of 3/.test(text);
   const add = [];
   if (!facelessProduct && !handsOnlyCloseup && !text.includes(PRESENTER_PRESENCE_RULE) && !text.includes(HANDS_PRESENCE_RULE)) {
     add.push(hands ? HANDS_PRESENCE_RULE : PRESENTER_PRESENCE_RULE);
@@ -1950,7 +1950,7 @@ export function applyVideoQualityRules(masterPrompt) {
   // v3.2.0: a split 15s part is ONE continuous shot — never add the 3–4 shot / cuts rule to it.
   if (singleShot) {
     // 10s parts keep their own part rule; 15s parts use the 15s single-shot rule.
-    const own = (text.match(/SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3[^\n]*/) || [SINGLE_SHOT_RULE])[0];
+    const own = (text.match(/SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3[^\n]*/) || [SINGLE_SHOT_RULE])[0];
     text = text.replaceAll(MULTI_SHOT_RULE, own).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, own);
   }
   for (const rule of [MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, ...V314_STABILITY_RULES]) {
@@ -1960,7 +1960,7 @@ export function applyVideoQualityRules(masterPrompt) {
         && text.includes(rule.replace(/locked identically across every shot/g, "locked identically throughout this shot"))) continue;
     if (!text.includes(rule)) add.push(rule);
   }
-  if (singleShot && !text.includes(SINGLE_SHOT_RULE) && !/SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3/.test(text)) add.push(SINGLE_SHOT_RULE);
+  if (singleShot && !text.includes(SINGLE_SHOT_RULE) && !/SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3/.test(text)) add.push(SINGLE_SHOT_RULE);
   if (singleShot) {
     // Split single-shot parts: say "this shot" instead of "every shot".
     text = text.replace(/locked identically across every shot/g, "locked identically throughout this shot");

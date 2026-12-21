@@ -298,11 +298,11 @@ export const SPLIT3_SCENE_META = [
 
 /** True when the prompt is a split 10s part of the 3 × 10s mode. */
 export function isTenSecondSplitPrompt(text) {
-  return /SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3/.test(String(text || ""));
+  return /SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3/.test(String(text || ""));
 }
 /** True for the hands-only close-up part (Part 2 of 3). */
 export function isHandsOnlyCloseupPrompt(text) {
-  return String(text || "").includes("SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3");
+  return /SINGLE CONTINUOUS \d+-SECOND SHOT \(Part 2 of 3/.test(String(text || ""));
 }
 
 // Split a beat's speech into clause pieces at commas / semicolons / sentence ends (never inside "2,5").
@@ -351,18 +351,41 @@ function mergePieces(part) {
   return out;
 }
 
-function renderTenSecondBeats(beats) {
+
+// v3.4.0: per-scene duration from real spoken syllables.
+export const AUTO_SCENE_MIN_SECONDS = 6;
+export const AUTO_SCENE_MAX_SECONDS = 15;
+export const AUTO_SCENE_BREATHING_SECONDS = 1.5;
+export const AUTO_SCENE_WARN_SYLLABLES = Math.floor((AUTO_SCENE_MAX_SECONDS - AUTO_SCENE_BREATHING_SECONDS) * 3.6); // 48
+
+/** Seconds for one single-shot scene: syllables / 3.6 + 1.5s breathing room, clamped to 6–15s. */
+export function computeSceneDurationSeconds(syllables) {
+  const n = Math.max(0, Number(syllables) || 0);
+  return Math.min(AUTO_SCENE_MAX_SECONDS, Math.max(AUTO_SCENE_MIN_SECONDS, Math.ceil(n / 3.6 + AUTO_SCENE_BREATHING_SECONDS)));
+}
+
+const NUMBER_WORDS = { 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen" };
+
+function singleShotRuleFor(part, sec) {
+  let rule = SINGLE_SHOT_10_RULES[part - 1].replace("SINGLE CONTINUOUS 10-SECOND SHOT", "SINGLE CONTINUOUS " + sec + "-SECOND SHOT");
+  if (sec !== 10) {
+    rule = rule.replace("no freeze at 0:09–0:10", "no freeze at 0:" + String(sec - 1).padStart(2, "0") + "–0:" + String(sec).padStart(2, "0"));
+  }
+  return rule;
+}
+
+function renderTenSecondBeats(beats, seconds = SPLIT3_PART_SECONDS) {
   if (!beats.length) return "";
   const weights = beats.map(syllableWeight);
   const span = weights.reduce((a, b) => a + b, 0);
   let acc = 0;
   const out = [];
   beats.forEach((b, i) => {
-    let s = (acc / span) * SPLIT3_PART_SECONDS;
+    let s = (acc / span) * seconds;
     acc += weights[i];
-    let e = (acc / span) * SPLIT3_PART_SECONDS;
+    let e = (acc / span) * seconds;
     if (i === 0) s = 0;
-    if (i === beats.length - 1) e = SPLIT3_PART_SECONDS;
+    if (i === beats.length - 1) e = seconds;
     const tail = b.header.replace(BEAT_RE, "$3");
     out.push(fmt(s) + "–" + fmt(e) + " seconds" + tail, ...b.lines, "");
   });
@@ -387,17 +410,17 @@ function bestThreeWay(units) {
   return best;
 }
 
-function stripMultiShot10(text, part) {
-  const rule = SINGLE_SHOT_10_RULES[part - 1];
+function stripMultiShot10(text, part, sec = SPLIT3_PART_SECONDS) {
+  const rule = singleShotRuleFor(part, sec);
   let out = text.replaceAll(MULTI_SHOT_RULE, rule).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, rule).replaceAll(SINGLE_SHOT_RULE, rule);
   out = out.split("\n").map((line) => {
     if (/^\s*"/.test(line)) return line;
-    if (line.includes("SINGLE CONTINUOUS 10-SECOND SHOT")) return line;
+    if (/SINGLE CONTINUOUS \d+-SECOND SHOT/.test(line)) return line;
     if (/\bUse \d+ to \d+ (?:clean |distinct )?(?:camera )?shots\b/i.test(line)
         || /\b(?:multiple|several|various) (?:camera )?(?:shots|cuts)\b.*\bcuts?\b/i.test(line)
         || /\bjoined by (?:clean )?(?:instant |hard )?cuts\b/i.test(line)) return rule;
     return line
-      .replace(/;?\s*this does not mean one continuous shot for the whole video\.?/i, "; keep this one continuous shot for the whole 10 seconds.")
+      .replace(/;?\s*this does not mean one continuous shot for the whole video\.?/i, "; keep this one continuous shot for the whole " + sec + " seconds.")
       .replace(/\bCut to a verified finished state\b/g, "Show a verified finished state")
       .replace(/\bcut to\b/gi, "show")
       .replace(/\bcrossfades?\b/gi, "transitions")
@@ -418,25 +441,26 @@ function stripMultiShot10(text, part) {
   return out;
 }
 
-function buildTenSecondPart(sections, beats, preamble, part) {
+function buildTenSecondPart(sections, beats, preamble, part, sec = SPLIT3_PART_SECONDS) {
   const copy = sections.map((s) => ({ heading: s.heading, lines: [...s.lines] }));
   const obj = copy.find((s) => s.heading === "VIDEO OBJECTIVE");
   if (obj) {
     let body = obj.lines.join("\n");
     if (OBJECTIVE_RE.test(body)) {
-      body = body.replace(OBJECTIVE_RE, (_, a, __, c) => a + SPLIT3_PART_SECONDS + c);
+      body = body.replace(OBJECTIVE_RE, (_, a, __, c) => a + sec + c);
     } else {
-      body = "\nCreate a complete 10-second vertical 9:16 Vietnamese TikTok Shop affiliate video in a single generation.\n" + body;
+      body = "\nCreate a complete " + sec + "-second vertical 9:16 Vietnamese TikTok Shop affiliate video in a single generation.\n" + body;
     }
-    body = body.replace(/\s+$/, "") + "\nDURATION: 10 seconds\n"
-      + (part === 3 ? PART3_CONTINUITY_NOTE : part === 1 ? PART1_OF3_NOTE
+    body = body.replace(/\s+$/, "") + "\nDURATION: " + sec + " seconds\n"
+      + (part === 3 ? PART3_CONTINUITY_NOTE : part === 1
+        ? (sec === 10 ? PART1_OF3_NOTE : "Part 1 of 3 — the opening hook of a sales story told in three single shots.")
         : "Part 2 of 3 — product close-up in the EXACT same room, tabletop and lighting as Part 1, with the exact same product appearance.") + "\n";
     obj.lines = body.split("\n");
   }
   const story = copy.find((s) => s.heading === "VIDEO STORY");
   if (story) {
     const pre = preamble.join("\n").replace(/^\n+|\n+$/g, "");
-    let beatsText = renderTenSecondBeats(beats);
+    let beatsText = renderTenSecondBeats(beats, sec);
     if (part === 2) {
       // Hands-only close-up: no presenter on camera, so every line is voice-over and presenter stage directions go.
       beatsText = beatsText.split("\n")
@@ -463,11 +487,11 @@ function buildTenSecondPart(sections, beats, preamble, part) {
   const cam = copy.find((s) => s.heading === "CAMERA AND VISUAL STYLE");
   if (cam) {
     const shot = part === 2
-      ? "Tight close-up product shot from one steady camera angle for the whole 10 seconds. Only natural hands may enter to demonstrate the product; keep the product seated on the counter."
-      : "Fixed medium shot from one steady camera angle for the whole 10 seconds: the presenter beside the product. Keep the setting and the product consistent.";
+      ? "Tight close-up product shot from one steady camera angle for the whole " + sec + " seconds. Only natural hands may enter to demonstrate the product; keep the product seated on the counter."
+      : "Fixed medium shot from one steady camera angle for the whole " + sec + " seconds: the presenter beside the product. Keep the setting and the product consistent.";
     cam.lines = ["", shot, ""];
   }
-  let text = stripMultiShot10(joinSections(copy), part);
+  let text = stripMultiShot10(joinSections(copy), part, sec);
   if (part === 2) {
     text = text.split("\n").filter((l) => /^\s*"/.test(l)
       || !(l.includes(PRESENTER_PRESENCE_RULE) || l.includes(SILENT_PRESENTER_RULE))).join("\n")
@@ -483,7 +507,7 @@ function buildTenSecondPart(sections, beats, preamble, part) {
  * (Cảnh 1 Hook · Cảnh 2 hands-only close-up · Cảnh 3 CTA).
  * Returns { ok, scene1, scene2, scene3, scenes, sceneMeta, stats, reason }.
  */
-export function splitPromptIntoThreeScenes(promptText) {
+export function splitPromptIntoThreeScenes(promptText, { autoDuration = false } = {}) {
   const fail = (reason, stats = null) => ({ ok: false, scene1: "", scene2: "", scene3: "", scenes: [], sceneMeta: SPLIT3_SCENE_META, stats, reason });
   const text = String(promptText || "");
   if (!text.trim()) return fail("empty");
@@ -496,31 +520,37 @@ export function splitPromptIntoThreeScenes(promptText) {
 
   let clauseSplit = false;
   let best = beats.length >= 3 ? bestThreeWay(beats) : null;
-  if (!best || best.max > SPLIT3_WARN_SYLLABLES) {
+  if (!best || best.max > (autoDuration ? AUTO_SCENE_WARN_SYLLABLES : SPLIT3_WARN_SYLLABLES)) {
     const units = beats.flatMap(clausePieces);
     const byClause = units.length >= 3 ? bestThreeWay(units) : null;
     if (byClause && (!best || byClause.max < best.max)) { best = byClause; clauseSplit = true; }
   }
   if (!best) return fail("too_few_parts", { beats: beats.length });
   const [p1, p2, p3] = best.parts.map(mergePieces);
-  const scene1 = buildTenSecondPart(sections, p1, preamble, 1);
-  const scene2 = buildTenSecondPart(sections, p2, preamble, 2);
-  const scene3 = buildTenSecondPart(sections, p3, preamble, 3);
+  const syls = [sylSum(p1), sylSum(p2), sylSum(p3)];
+  const durations = autoDuration ? syls.map(computeSceneDurationSeconds) : [10, 10, 10];
+  const scene1 = buildTenSecondPart(sections, p1, preamble, 1, durations[0]);
+  const scene2 = buildTenSecondPart(sections, p2, preamble, 2, durations[1]);
+  const scene3 = buildTenSecondPart(sections, p3, preamble, 3, durations[2]);
+  const sceneMeta = SPLIT3_SCENE_META.map((m, i) => ({ ...m, seconds: durations[i], durationSec: durations[i] }));
   const stats = {
     beats: beats.length,
     totalSyllables: sylSum(beats),
     scene1Syllables: sylSum(p1),
     scene2Syllables: sylSum(p2),
     scene3Syllables: sylSum(p3),
-    sceneSyllables: [sylSum(p1), sylSum(p2), sylSum(p3)],
+    sceneSyllables: syls,
+    autoDuration: !!autoDuration,
+    sceneDurations: durations,
+    totalDurationSec: durations.reduce((a, b) => a + b, 0),
     scene1Lines: p1.flatMap((b) => b.speech),
     scene2Lines: p2.flatMap((b) => b.speech),
     scene3Lines: p3.flatMap((b) => b.speech),
-    overLimit: [sylSum(p1), sylSum(p2), sylSum(p3)].map((s) => s > SPLIT3_WARN_SYLLABLES),
+    overLimit: syls.map((s) => s > (autoDuration ? AUTO_SCENE_WARN_SYLLABLES : SPLIT3_WARN_SYLLABLES)),
     clauseSplit,
     allLines: beats.flatMap((b) => b.speech),
   };
-  return { ok: true, scene1, scene2, scene3, scenes: [scene1, scene2, scene3], sceneMeta: SPLIT3_SCENE_META, stats, reason: "" };
+  return { ok: true, scene1, scene2, scene3, scenes: [scene1, scene2, scene3], sceneMeta, stats, reason: "" };
 }
 
 
@@ -551,7 +581,7 @@ function fmtTime(n) {
  * blocks: [{ title, syllables, warnAt, over, lines: [{ time, label, text }] }]
  */
 export function extractVoiceoverPreview(promptText, mode = "30") {
-  const m = ["30-split3", "30-split", "15", "30"].includes(String(mode)) ? String(mode) : "30";
+  const m = ["auto-split3", "30-split3", "30-split", "15", "30"].includes(String(mode)) ? String(mode) : "30";
   const target = m === "15" ? 15 : 30;
   const beats = masterBeats(promptText);
   const base = { mode: m, target, placeholder: VOICE_PREVIEW_EMPTY };
@@ -568,18 +598,23 @@ export function extractVoiceoverPreview(promptText, mode = "30") {
     text,
   });
   let blocks;
-  if (m === "30-split3" || m === "30-split") {
-    const split = m === "30-split3" ? splitPromptIntoThreeScenes(promptText) : splitPromptIntoTwoScenes(promptText);
+  let auto = null;
+  if (m === "auto-split3" || m === "30-split3" || m === "30-split") {
+    const isAuto = m === "auto-split3";
+    const split = m === "30-split" ? splitPromptIntoTwoScenes(promptText) : splitPromptIntoThreeScenes(promptText, { autoDuration: isAuto });
     if (split.ok) {
-      const parts = m === "30-split3" ? split.scenes : [split.scene1, split.scene2];
-      const titles = m === "30-split3" ? PREVIEW_ROLES_10 : PREVIEW_ROLES_15;
-      const warnAt = m === "30-split3" ? SPLIT3_WARN_SYLLABLES : 58;
+      const parts = m === "30-split" ? [split.scene1, split.scene2] : split.scenes;
+      const titles = m === "30-split" ? PREVIEW_ROLES_15 : PREVIEW_ROLES_10;
+      const warnAt = isAuto ? AUTO_SCENE_WARN_SYLLABLES : m === "30-split3" ? SPLIT3_WARN_SYLLABLES : 58;
       blocks = parts.map((scene, i) => {
         const sb = masterBeats(scene);
         const lines = sb.map((b) => line(b, b.speech.join(" ")));
         const syllables = lines.reduce((s, l) => s + spokenSyllables(l.text), 0);
-        return { title: titles[i], syllables, warnAt, over: syllables > warnAt, lines };
+        const durationSec = isAuto ? split.stats.sceneDurations[i] : m === "30-split" ? 15 : 10;
+        const title = isAuto ? titles[i].replace(" · 10s · ", " · " + durationSec + "s · ") : titles[i];
+        return { title, syllables, warnAt, over: syllables > warnAt, durationSec, lines };
       });
+      if (isAuto) auto = { sceneDurations: split.stats.sceneDurations, totalDurationSec: split.stats.totalDurationSec };
     }
   }
   if (!blocks) {
@@ -592,7 +627,9 @@ export function extractVoiceoverPreview(promptText, mode = "30") {
     empty: false,
     totalSyllables,
     estimatedSeconds,
-    overBudget: estimatedSeconds + GROK_END_BUFFER_SECONDS > target || totalSyllables > (target === 15 ? 55 : 110),
+    auto,
+    overBudget: auto ? blocks.some((b) => b.over)
+      : estimatedSeconds + GROK_END_BUFFER_SECONDS > target || totalSyllables > (target === 15 ? 55 : 110),
     blocks,
     fullText: blocks.map((b) => (blocks.length > 1 ? b.title + "\n" : "") + b.lines.map((l) => l.text).join("\n")).join("\n\n"),
   };

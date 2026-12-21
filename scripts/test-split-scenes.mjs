@@ -9,6 +9,7 @@ import {
   splitPromptIntoTwoScenes, parseStoryBeats, isSingleShotPrompt, SINGLE_SHOT_RULE, PART2_CONTINUITY_NOTE,
   splitPromptIntoThreeScenes, isHandsOnlyCloseupPrompt, SINGLE_SHOT_10_RULES, PART3_CONTINUITY_NOTE, HANDS_ONLY_CHARACTER_10,
   extractVoiceoverPreview, VOICE_PREVIEW_EMPTY,
+  computeSceneDurationSeconds, AUTO_SCENE_WARN_SYLLABLES,
 } from "../src/core/split-scenes.js";
 import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313 } from "../src/core/video-quality.js";
 
@@ -137,7 +138,7 @@ ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh
 const promptJs = read("src/panel/prompt.js");
 ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
 ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.3.1" && JSON.parse(read("package.json")).version === "3.3.1", "version 3.3.1 (2-scene block)");
+ok(JSON.parse(read("manifest.json")).version === "3.4.0" && JSON.parse(read("package.json")).version === "3.4.0", "version 3.4.0 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
 
@@ -221,7 +222,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(/characterDataUrls = faceless \|\| skipCharacterPhotos \? \[\]/.test(grok), "grok.js attaches no character photos when skipped");
   ok(/attachCharacter = !skipCharacterPhotos &&/.test(grok), "grok.js never requires a character photo for Scene 2");
   const video = read("src/panel/video.js");
-  ok(/sceneDuration: 10/.test(video) && /skipCharacterPhotos: !includeCharacterPhotos/.test(video), "video panel sends sceneDuration 10 + skipCharacterPhotos");
+  ok(/sceneDuration: sceneSecs/.test(video) && /skipCharacterPhotos: !includeCharacterPhotos/.test(video), "video panel sends sceneDuration 10 + skipCharacterPhotos");
   const html = read("src/sidepanel.html");
   ok(html.includes('<option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>'), "duration option 30-split3 present");
   ok(html.indexOf('value="30-split3"') < html.indexOf('<option value="30">'), "30-split3 listed as top recommended option");
@@ -235,7 +236,7 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
     "10s send buttons labelled");
   ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
   ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
-  ok(JSON.parse(read("manifest.json")).version === "3.3.1" && JSON.parse(read("package.json")).version === "3.3.1", "version 3.3.1 (3-scene block)");
+  ok(JSON.parse(read("manifest.json")).version === "3.4.0" && JSON.parse(read("package.json")).version === "3.4.0", "version 3.4.0 (3-scene block)");
 }
 
 
@@ -286,7 +287,70 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const pj = read("src/panel/prompt.js");
   ok(pj.includes("extractVoiceoverPreview") && pj.includes("refreshVoiceoverPreview()"), "prompt panel renders voice preview");
   ok(/\.voice-preview\b/.test(read("src/sidepanel.css")), "voice preview styled");
-  ok(JSON.parse(read("manifest.json")).version === "3.3.1", "version 3.3.1");
+  ok(JSON.parse(read("manifest.json")).version === "3.4.0", "version 3.4.0");
+}
+
+
+// ---------------------------------------------------------------------------
+// v3.4.0: auto duration per scene + 2-tier Prompt tab
+// ---------------------------------------------------------------------------
+{
+  assert.equal(AUTO_SCENE_WARN_SYLLABLES, 48, "auto warn threshold 48");
+  checks += 1;
+  const table = [[0, 6], [5, 6], [16, 6], [17, 7], [30, 10], [32, 11], [36, 12], [48, 15], [60, 15]];
+  for (const [syl, sec] of table) assert.equal(computeSceneDurationSeconds(syl), sec, "computeSceneDurationSeconds(" + syl + ")");
+  checks += table.length;
+
+  const fixed = splitPromptIntoThreeScenes(kettle);
+  ok(fixed.stats.sceneDurations.join(",") === "10,10,10", "fixed 3-scene mode still 10s each");
+  const a = splitPromptIntoThreeScenes(kettle, { autoDuration: true });
+  ok(a.ok, "auto split ok");
+  const words = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}\s,]/gu, " ").split(/\s+/).filter(Boolean);
+  assert.deepEqual(words(a.scenes.map((s) => spokenOf(s).join(" ")).join(" ")), words(kettleLines.join(" ")), "auto: words preserved in order");
+  checks += 1;
+  a.stats.sceneSyllables.forEach((syl, i) => {
+    const d = a.stats.sceneDurations[i];
+    assert.equal(d, computeSceneDurationSeconds(syl), "auto: scene " + (i + 1) + " duration from its syllables");
+    ok(d >= 6 && d <= 15, "auto: scene duration within 6–15s");
+    const scene = a.scenes[i];
+    ok(scene.includes("DURATION: " + d + " seconds"), "auto: DURATION: " + d + " seconds");
+    ok(scene.includes("SINGLE CONTINUOUS " + d + "-SECOND SHOT (Part " + (i + 1) + " of 3"), "auto: single-shot rule with " + d + "s");
+    ok(new RegExp("^Create a complete " + d + "-second vertical 9:16", "m").test(scene), "auto: objective " + d + "s");
+    const rg = ranges(scene);
+    ok(rg.length >= 1 && rg[0][0] === 0 && rg[rg.length - 1][1] === d, "auto: timestamps span 0–" + d);
+    ok(!scene.includes("3 to 4 clean shots") && !scene.includes(SINGLE_SHOT_RULE), "auto: no multi-shot / 15s rule");
+    const sent = enforceGrokDuration(applyVideoQualityRules(ensureOnCameraCharacter(scene)), { preset: 30 });
+    ok(sent === scene, "auto: Grok send preserves dynamic " + d + "s scene unchanged");
+    ok(a.sceneMeta[i].durationSec === d, "auto: sceneMeta durationSec");
+  });
+  checks += 1;
+  assert.equal(a.stats.totalDurationSec, a.stats.sceneDurations.reduce((x, y) => x + y, 0), "auto: total duration");
+  checks += 1;
+  assert.deepEqual(a.sceneMeta.map((m) => m.includeCharacterPhotos), [true, false, true], "auto: scene 2 hands-only photos flag");
+  checks += 1;
+  ok(isHandsOnlyCloseupPrompt(a.scene2) && /Hands-only product demonstration/.test(a.scene2), "auto: scene 2 hands-only");
+  ok(a.scene3.includes(PART3_CONTINUITY_NOTE) && /NEVER point an extended index finger/.test(a.scene3), "auto: scene 3 continuity + no pointing");
+
+  const pv = extractVoiceoverPreview(kettle, "auto-split3");
+  ok(pv.mode === "auto-split3" && pv.blocks.length === 3 && pv.auto, "preview auto-split3");
+  assert.deepEqual(pv.auto.sceneDurations, a.stats.sceneDurations, "preview auto durations match split");
+  checks += 1;
+  pv.blocks.forEach((b, i) => ok(b.title.includes(" · " + a.stats.sceneDurations[i] + "s · ") && b.warnAt === 48, "preview auto block " + (i + 1) + " title shows computed seconds"));
+  ok(pv.blocks[0].title === "Cảnh 1 · " + a.stats.sceneDurations[0] + "s · Mở hook", "preview auto Cảnh 1 title");
+
+  const html = read("src/sidepanel.html");
+  ok(html.includes('<option value="auto-split3">Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)</option>'), "auto-split3 option");
+  ok(html.indexOf('value="auto-split3"') < html.indexOf('value="30-split3"'), "auto-split3 is the top option");
+  for (const v of ["30-split3", "30-split", "30", "15"]) ok(html.includes('<option value="' + v + '"'), "existing option " + v + " kept");
+  ok(/<details id="details-technical-prompt"[^>]*>/.test(html) && !/<details id="details-technical-prompt"[^>]*\sopen[\s>]/.test(html), "technical drawer collapsed by default");
+  const drawerStart = html.indexOf('id="details-technical-prompt"');
+  const drawerEnd = html.indexOf("</details>\n\n        <div class=\"card prompt-finish-card\"", drawerStart);
+  ok(html.indexOf('id="voice-preview-box"') < drawerStart, "voiceover card above technical drawer");
+  ok(drawerStart < html.indexOf('id="textarea-master-prompt"'), "master prompt inside technical drawer");
+  ok(drawerStart < html.indexOf('id="split-scenes-box"'), "per-scene prompts inside technical drawer");
+  ok(html.includes("Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)"), "drawer title");
+  ok(html.includes('id="details-prompt-advanced"'), "advanced options collapsed group");
+  ok(JSON.parse(read("manifest.json")).version === "3.4.0", "version 3.4.0");
 }
 
 console.log("Split scenes and voiceover preview OK: " + checks + " checks");

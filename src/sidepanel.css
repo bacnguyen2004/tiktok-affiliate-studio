@@ -806,3 +806,51 @@ code { font-family: var(--mono); font-size: 0.95em; color: #ffd1da; }
 @media (max-width: 380px) {
   .voice-line { grid-template-columns: minmax(0, 1fr); gap: 1px; }
 }
+
+/* v3.4.0 — Step 3 gọn 2 tầng */
+#panel-prompt .grid-2 { grid-template-columns: minmax(0, 1fr); }
+.prompt-advanced {
+  margin-top: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  padding: 6px 10px;
+}
+.prompt-advanced > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.prompt-advanced[open] > summary { margin-bottom: 8px; color: var(--text); }
+.prompt-advanced .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 380px) {
+  .prompt-advanced .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}
+.voice-card { padding: 10px; }
+.voice-card .voice-preview { border-color: rgba(37, 244, 238, 0.35); }
+.tech-drawer { padding: 0; }
+.tech-drawer > summary.tech-drawer-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+.tech-drawer > summary.tech-drawer-summary::-webkit-details-marker { display: none; }
+.tech-drawer > summary.tech-drawer-summary::before {
+  content: "▸";
+  color: var(--cyan);
+  transition: transform 0.15s ease;
+  flex: 0 0 auto;
+}
+.tech-drawer[open] > summary.tech-drawer-summary::before { transform: rotate(90deg); }
+.tech-drawer > summary.tech-drawer-summary span { min-width: 0; overflow-wrap: anywhere; }
+.tech-drawer-body { padding: 0 14px 14px; }
+.tech-drawer .card-head { margin-bottom: 8px; }
+.prompt-finish-card .field-group.space-top { margin-top: 0; }
+#panel-prompt .card, #panel-prompt details { max-width: 100%; box-sizing: border-box; }

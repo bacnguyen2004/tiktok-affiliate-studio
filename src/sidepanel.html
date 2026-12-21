@@ -198,6 +198,7 @@
             <div class="field-group">
               <label for="select-duration">Thời lượng</label>
               <select id="select-duration">
+                <option value="auto-split3">Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)</option>
                 <option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>
                 <option value="30">30 giây</option>
                 <option value="15">15 giây (Ổn định nhất cho Grok)</option>
@@ -205,6 +206,10 @@
               </select>
               <p class="muted-xs" id="duration-grok-hint">Gợi ý: 15 giây ổn định nhất cho Grok. Video 30 giây dễ bị đổi bối cảnh/sản phẩm sau khoảng 15 giây hoặc đứng hình ở cuối.</p>
             </div>
+          </div>
+            <details id="details-prompt-advanced" class="prompt-advanced">
+              <summary>Tùy chọn nâng cao</summary>
+              <div class="grid-2">
             <div class="field-group">
               <label for="select-format">Định dạng cảnh</label>
               <select id="select-format">
@@ -227,7 +232,8 @@
               <label for="input-environment">Bối cảnh (tuỳ chọn)</label>
               <input id="input-environment" type="text" placeholder="VD: Gian bếp gia đình Việt" />
             </div>
-          </div>
+              </div>
+            </details>
 
           <div class="action-grid">
             <button id="btn-gen-api" class="btn btn-primary">Tạo bằng OpenAI API</button>
@@ -236,7 +242,22 @@
           <div id="api-usage-line" class="muted-xs space-top hidden"></div>
         </div>
 
-        <div class="card">
+        <div class="card voice-card">
+          <div id="voice-preview-box" class="voice-preview">
+            <div class="voice-preview-head">
+              <span class="voice-preview-title">Lời thoại tiếng Việt <span class="voice-preview-sub">(Check nhanh)</span></span>
+              <span id="voice-preview-badge" class="chip">0 âm tiết</span>
+              <button id="btn-copy-voiceover" class="btn btn-ghost btn-sm" type="button">Sao chép thoại</button>
+            </div>
+            <div id="voice-preview-body" class="voice-preview-body">
+              <p id="voice-preview-empty" class="muted-xs">Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.</p>
+            </div>
+          </div>
+        </div>
+
+        <details id="details-technical-prompt" class="card tech-drawer">
+          <summary class="tech-drawer-summary"><span>Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)</span></summary>
+          <div class="tech-drawer-body">
           <div class="card-head">
             <h2>Master Prompt V7</h2>
             <div class="btn-row">
@@ -253,17 +274,6 @@
             <div class="btn-row">
               <button id="btn-clipboard-force" class="btn btn-secondary btn-sm">Vẫn dùng nội dung này</button>
               <button id="btn-clipboard-dismiss" class="btn btn-ghost btn-sm">Hủy</button>
-            </div>
-          </div>
-
-          <div id="voice-preview-box" class="voice-preview space-bottom">
-            <div class="voice-preview-head">
-              <span class="voice-preview-title">Lời thoại tiếng Việt <span class="voice-preview-sub">(Check nhanh)</span></span>
-              <span id="voice-preview-badge" class="chip">0 âm tiết</span>
-              <button id="btn-copy-voiceover" class="btn btn-ghost btn-sm" type="button">Sao chép thoại</button>
-            </div>
-            <div id="voice-preview-body" class="voice-preview-body">
-              <p id="voice-preview-empty" class="muted-xs">Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.</p>
             </div>
           </div>
 
@@ -301,6 +311,10 @@
             </div>
           </details>
 
+          </div>
+        </details>
+
+        <div class="card prompt-finish-card">
           <div class="field-group space-top">
             <label for="textarea-caption">Caption &amp; Hashtags TikTok</label>
             <textarea id="textarea-caption" rows="3" placeholder="Caption bán hàng ngắn gọn + hashtags..."></textarea>

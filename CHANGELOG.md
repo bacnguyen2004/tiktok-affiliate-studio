@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.4.0 — Tự tính số giây từng cảnh theo lời thoại + tab Prompt gọn 2 tầng (2026-12-21)
+
+- **Mới: chế độ `Tự tính giây theo thoại — 3 cảnh (Khuyên dùng)`** (`auto-split3`), nằm đầu danh sách thời lượng và là mặc định khi chưa từng chọn chế độ nào. Khi tạo prompt, backend vẫn nhận 30 giây làm mục tiêu.
+  - `computeSceneDurationSeconds(syllables)` = `min(15, max(6, ceil(syllables / 3.6 + 1.5)))`: tính theo nhịp đọc thực tế của Grok (khoảng 3,6 tiếng/giây), cộng 1,5 giây thở, giới hạn trong 6–15 giây.
+  - `splitPromptIntoThreeScenes(prompt, { autoDuration: true })` tính số giây riêng cho từng cảnh. Mỗi cảnh ghi `DURATION: <N> seconds`, `SINGLE CONTINUOUS <N>-SECOND SHOT (Part X of 3 …)`, và mốc thời gian được tính lại về 0–N giây theo số tiếng. Kết quả trả về `sceneDurations`, `totalDurationSec` và `sceneMeta[i].durationSec`.
+  - Ở chế độ tự tính, một cảnh chỉ hiện cảnh báo màu vàng khi trên 48 âm tiết (ngay cả 15 giây cũng khó đọc kịp). Cảnh 2 vẫn chỉ có tay và không gửi ảnh nhân vật; các luật chống lỗi, giữ liên tục, không chỉ tay và không đứng hình vẫn giữ nguyên.
+  - Khung "Lời thoại tiếng Việt" ở chế độ này hiện tổng thời lượng, ví dụ `115 âm tiết · Tổng ~38s (9s + 14s + 15s)`, và số giây của từng cảnh trong tiêu đề khối.
+  - Ở Bước 4, nhãn 3 nút gửi hiện số giây của từng cảnh, ví dụ `Gửi Cảnh 1 (9s · Hook) → Grok`. Khi gửi, cảnh giữ đúng `DURATION: <N> seconds`, không bị kéo lên 30 giây và không bị thêm luật 3–4 cảnh.
+  - Các chế độ `30-split3`, `30-split`, `30`, `15` vẫn hoạt động như trước.
+- **Tab Prompt gọn 2 tầng**:
+  - Tầng 1 luôn hiện: thẻ tạo prompt (chọn thời lượng/chế độ; Định dạng cảnh, Cách nói giá và Bối cảnh nằm trong mục `Tùy chọn nâng cao` thu gọn) cùng hai nút tạo prompt, rồi đến thẻ `Lời thoại tiếng Việt`.
+  - Tầng 2 là ngăn `Xem / chỉnh prompt kỹ thuật (Tiếng Anh & từng cảnh)` (`details-technical-prompt`), đóng sẵn. Ngăn này chứa Master Prompt tiếng Anh, các nút lấy/dán/sao chép và prompt chi tiết từng cảnh.
+  - Caption và hai nút Lưu Prompt / Tiếp sang Bước 4 vẫn hiện bên dưới ngăn, để không phải mở ngăn mới lưu được.
+- **Kiểm thử**: mở rộng `scripts/test-split-scenes.mjs`.
+
 ## 3.3.1 — Hiện lời thoại tiếng Việt ở mục Prompt để kiểm tra nhanh (2026-12-21)
 
 - **Mới: khung "Lời thoại tiếng Việt (Check nhanh)"** ngay phía trên ô Master Prompt ở Bước 3, để xem lời thoại mà không phải cuộn qua phần hướng dẫn hình ảnh bằng tiếng Anh.

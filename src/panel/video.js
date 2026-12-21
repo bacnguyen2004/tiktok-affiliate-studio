@@ -210,7 +210,8 @@ async function sendTenSecondSceneToGrok(part, btnId) {
     setBanner("Chưa có Master Prompt V7. Hãy tạo hoặc dán prompt ở Bước 3 trước.", "warning");
     return;
   }
-  const split = splitPromptIntoThreeScenes(masterPrompt);
+  const auto = $("select-duration")?.value === "auto-split3";
+  const split = splitPromptIntoThreeScenes(masterPrompt, { autoDuration: auto });
   const meta = split.sceneMeta?.[part - 1] || { includeCharacterPhotos: part !== 2 };
   const scenePrompt = split.scenes?.[part - 1] || "";
   if (!split.ok || !scenePrompt) {
@@ -221,7 +222,8 @@ async function sendTenSecondSceneToGrok(part, btnId) {
   const characterDataUrls = includeCharacterPhotos ? extractCharacterPhotos(activeCharacter()) : [];
   const btn = $(btnId);
   if (btn) btn.disabled = true;
-  setBanner(`Đang gửi Cảnh ${part} (10s, 1 cú máy liên tục) sang Grok với ${selectedImages.length} ảnh SP${characterDataUrls.length ? ` + ${characterDataUrls.length} ảnh NV` : includeCharacterPhotos ? "" : " (không gửi ảnh nhân vật)"}...`, "info");
+  const sceneSecs = meta.durationSec || split.stats?.sceneDurations?.[part - 1] || 10;
+  setBanner(`Đang gửi Cảnh ${part} (${sceneSecs}s, 1 cú máy liên tục) sang Grok với ${selectedImages.length} ảnh SP${characterDataUrls.length ? ` + ${characterDataUrls.length} ảnh NV` : includeCharacterPhotos ? "" : " (không gửi ảnh nhân vật)"}...`, "info");
   try {
     const res = await sendBg({
       type: "PREPARE_GROK",
@@ -232,7 +234,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
       singleShot: true,
       scenePart: part,
       sceneCount: 3,
-      sceneDuration: 10,
+      sceneDuration: sceneSecs,
       duration: 15,
       includeCharacterPhotos,
       skipCharacterPhotos: !includeCharacterPhotos,
@@ -250,9 +252,28 @@ async function sendTenSecondSceneToGrok(part, btnId) {
     const sent = !!res.fill?.sent;
     const tone = sent ? "success" : (res.warning || res.fill?.error ? "warning" : "info");
     setBanner(res.message || `Đã xử lý Cảnh ${part}.`, tone);
-    showGrokResult(sent ? `Đã gửi Cảnh ${part} (10s) vào Grok / Muse` : `Cần kiểm tra Cảnh ${part} trên tab Grok`, res.message || "", tone);
+    showGrokResult(sent ? `Đã gửi Cảnh ${part} (${sceneSecs}s) vào Grok / Muse` : `Cần kiểm tra Cảnh ${part} trên tab Grok`, res.message || "", tone);
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+// v3.4.0: label the 3-scene send buttons with each scene's seconds (auto mode computes them).
+export function refreshTenSecondSendLabels() {
+  const auto = $("select-duration")?.value === "auto-split3";
+  const masterPrompt = currentMasterPromptText();
+  const split = masterPrompt ? splitPromptIntoThreeScenes(masterPrompt, { autoDuration: auto }) : null;
+  const d = split?.ok ? (split.stats.sceneDurations || [10, 10, 10]) : [10, 10, 10];
+  const roles = ["Hook", "Cận SP", "CTA"];
+  for (let i = 1; i <= 3; i += 1) {
+    const b = $("btn-send-grok-scene" + i + "-10s");
+    if (b) b.textContent = `Gửi Cảnh ${i} (${d[i - 1]}s · ${roles[i - 1]}) → Grok`;
+  }
+  const note = $("grok-split3-send-note");
+  if (note) {
+    note.textContent = auto
+      ? `Chế độ tự tính giây theo thoại: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA. Tổng ${d[0] + d[1] + d[2]}s (${d.join("s + ")}s).`
+      : "Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.";
   }
 }
 

@@ -3,6 +3,7 @@
  */
 
 import { $, setBanner, showToast } from "./dom.js";
+import { refreshTenSecondSendLabels } from "./video.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
@@ -16,11 +17,16 @@ export function selectedDurationSeconds() {
 }
 export function splitModeSelected() {
   const v = $("select-duration")?.value;
-  return v === "30-split" || v === "30-split3";
+  return v === "30-split" || v === "30-split3" || v === "auto-split3";
 }
 /** v3.3.0: "30-split3" shows the 3 × 10s sales split (Hook · Cận SP · CTA). */
 export function splitThreeModeSelected() {
-  return $("select-duration")?.value === "30-split3";
+  const v = $("select-duration")?.value;
+  return v === "30-split3" || v === "auto-split3";
+}
+/** v3.4.0: "auto-split3" computes each of the 3 scenes' seconds from its spoken syllables. */
+export function autoSplitThreeSelected() {
+  return $("select-duration")?.value === "auto-split3";
 }
 
 const ROLE_TITLES_10 = [
@@ -37,15 +43,17 @@ export function currentSplitScenes() {
 export function refreshSplitScenes() {
   const text = $("textarea-master-prompt")?.value?.trim() || "";
   const three = splitThreeModeSelected();
+  const auto = autoSplitThreeSelected();
   const r = text
-    ? (three ? splitPromptIntoThreeScenes(text) : splitPromptIntoTwoScenes(text))
+    ? (three ? splitPromptIntoThreeScenes(text, { autoDuration: auto }) : splitPromptIntoTwoScenes(text))
     : { ok: false, scene1: "", scene2: "", scene3: "", stats: null, reason: "empty" };
   lastSplit = r;
   const count = three ? 3 : 2;
-  const warnAt = three ? 38 : 58;
+  const warnAt = auto ? 48 : three ? 38 : 58;
+  const durs = three && r.ok ? (r.stats.sceneDurations || [10, 10, 10]) : [10, 10, 10];
   $("split-scene3-card")?.classList.toggle("hidden", !three);
   const title = $("split-scenes-title");
-  if (title) title.textContent = three ? "Tách 3 cảnh × 10s (= 30s)" : "Tách 2 cảnh × 15s (= 30s)";
+  if (title) title.textContent = auto ? "Prompt chi tiết từng cảnh — 3 cảnh, tự tính giây" : three ? "Prompt chi tiết từng cảnh — 3 cảnh × 10s (= 30s)" : "Prompt chi tiết từng cảnh — 2 cảnh × 15s (= 30s)";
   const texts = [r.scene1, r.scene2, r.scene3];
   const syls = r.ok
     ? (three ? r.stats.sceneSyllables : [r.stats.scene1Syllables, r.stats.scene2Syllables])
@@ -54,11 +62,11 @@ export function refreshSplitScenes() {
     const ta = $("textarea-scene" + i);
     if (ta) ta.value = r.ok ? (texts[i - 1] || "") : "";
     const t = $("split-scene" + i + "-title");
-    if (t) t.textContent = three ? ROLE_TITLES_10[i - 1] : `Cảnh ${i} (15s)`;
+    if (t) t.textContent = three ? ROLE_TITLES_10[i - 1].replace(" · 10s · ", ` · ${durs[i - 1]}s · `) : `Cảnh ${i} (15s)`;
     const b = $("split-scene" + i + "-badge");
     if (b) {
       if (r.ok && i <= count) {
-        b.textContent = `~${syls[i - 1]} tiếng`;
+        b.textContent = auto ? `${syls[i - 1]} âm tiết · ${durs[i - 1]}s` : `~${syls[i - 1]} tiếng`;
         b.className = syls[i - 1] > warnAt ? "chip chip-warn" : "chip chip-success";
       } else {
         b.textContent = "0 tiếng";
@@ -69,17 +77,21 @@ export function refreshSplitScenes() {
   const badge = $("split-scenes-badge");
   const note = $("split-scenes-note");
   if (r.ok) {
-    if (badge) { badge.textContent = `Tổng ~${r.stats.totalSyllables} tiếng`; badge.className = "chip chip-accent"; }
+    if (badge) { badge.textContent = auto ? `Tổng ~${r.stats.totalDurationSec}s (${durs.join("s + ")}s)` : `Tổng ~${r.stats.totalSyllables} tiếng`; badge.className = "chip chip-accent"; }
     if (note) {
       const used = syls.slice(0, count);
       const max = Math.max(...used);
       const heavyIdx = used.indexOf(max) + 1;
       if (max > warnAt) {
-        note.textContent = three
+        note.textContent = auto
+          ? `Cảnh ${heavyIdx} có ~${max} tiếng — dài hơn mức 15 giây đọc kịp (≤ 48). Nên rút gọn lời thoại của cảnh đó.`
+          : three
           ? `Kịch bản khá dài cho 10 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng, nên ≤ 38). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`
           : `Kịch bản khá dài cho 15 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`;
       } else {
-        note.textContent = three
+        note.textContent = auto
+          ? `Mỗi cảnh là 1 cú máy liên tục, số giây tự tính theo lời thoại (${durs.join("s + ")}s = ${r.stats.totalDurationSec}s): Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm chỉ có tay (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.`
+          : three
           ? "Mỗi cảnh là 1 cú máy liên tục 10 giây: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm chỉ có tay (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA — ghép lại thành video 30 giây."
           : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
       }
@@ -90,13 +102,16 @@ export function refreshSplitScenes() {
       badge.className = "chip";
     }
     if (note) {
-      note.textContent = three
+      note.textContent = auto
+        ? "Mỗi cảnh là 1 cú máy liên tục, số giây tự tính theo lời thoại (6–15 giây mỗi cảnh)."
+        : three
         ? "Mỗi cảnh là 1 cú máy liên tục 10 giây — ghép Cảnh 1 + Cảnh 2 + Cảnh 3 thành video 30 giây."
         : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
     }
   }
   refreshSplitSendBars();
   refreshVoiceoverPreview();
+  refreshTenSecondSendLabels();
   return r;
 }
 
@@ -117,7 +132,8 @@ async function copyScene(part) {
   }
   try {
     await navigator.clipboard.writeText(text);
-    showToast(`Đã sao chép Cảnh ${part} (${three ? 10 : 15}s)!`, "success");
+    const secs = three ? (r.stats?.sceneDurations?.[part - 1] || 10) : 15;
+    showToast(`Đã sao chép Cảnh ${part} (${secs}s)!`, "success");
   } catch {
     const ta = $("textarea-scene" + part);
     ta?.focus();
@@ -132,7 +148,7 @@ let lastVoicePreview = null;
 
 function currentDurationMode() {
   const v = $("select-duration")?.value;
-  return ["30-split3", "30-split", "15", "30"].includes(v) ? v : "30";
+  return ["auto-split3", "30-split3", "30-split", "15", "30"].includes(v) ? v : "30";
 }
 
 export function refreshVoiceoverPreview() {
@@ -154,10 +170,12 @@ export function refreshVoiceoverPreview() {
     return pv;
   }
   if (badge) {
-    badge.textContent = `${pv.totalSyllables} âm tiết · ~${pv.estimatedSeconds}s / ${pv.target}s`;
+    badge.textContent = pv.auto
+      ? `${pv.totalSyllables} âm tiết · Tổng ~${pv.auto.totalDurationSec}s (${pv.auto.sceneDurations.join("s + ")}s)`
+      : `${pv.totalSyllables} âm tiết · ~${pv.estimatedSeconds}s / ${pv.target}s`;
     badge.className = pv.overBudget ? "chip chip-warn" : "chip chip-success";
     badge.title = pv.overBudget
-      ? "Lời thoại dài hơn thời lượng — Grok có thể đọc không kịp câu chốt."
+      ? (pv.auto ? "Có cảnh dài hơn mức 15 giây đọc kịp (> 48 âm tiết)." : "Lời thoại dài hơn thời lượng — Grok có thể đọc không kịp câu chốt.")
       : "Lời thoại nằm trong thời lượng.";
   }
   const multi = pv.blocks.length > 1;
@@ -174,7 +192,7 @@ export function refreshVoiceoverPreview() {
       if (multi) {
         const b = document.createElement("span");
         b.className = block.over ? "chip chip-warn" : "chip chip-success";
-        b.textContent = `~${block.syllables} âm tiết`;
+        b.textContent = pv.auto ? `${block.syllables} âm tiết · ${block.durationSec}s` : `~${block.syllables} âm tiết`;
         head.appendChild(b);
       }
       wrap.appendChild(head);
@@ -335,11 +353,13 @@ export function initPromptPanel() {
     refreshSplitScenes();
   });
   try {
-    chrome.storage?.local?.get(["splitScenesMode"], (stored) => {
+    chrome.storage?.local?.get(["splitScenesMode", "splitScenesChoice"], (stored) => {
       const sel = $("select-duration");
-      if (!sel || sel.value !== "30") return;
-      if (stored?.splitScenesChoice === "30-split3") sel.value = "30-split3";
+      if (!sel) return;
+      const choice = stored?.splitScenesChoice;
+      if (["auto-split3", "30-split3", "30-split", "30", "15"].includes(choice)) sel.value = choice;
       else if (stored?.splitScenesMode) sel.value = "30-split";
+      else if (sel.value !== "15") sel.value = "auto-split3";
       refreshSplitScenes();
     });
   } catch { /* ignore */ }

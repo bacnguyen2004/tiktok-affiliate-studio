@@ -120,7 +120,7 @@ export function fitGrokDuration(masterPrompt, { preset = 30 } = {}) {
   const head = text.match(OBJECTIVE_RE);
   if (!head || Number(preset) === 15) return text;
   // v3.2.0: split single-shot 15s parts are never stretched to 30s.
-  if (text.includes("SINGLE CONTINUOUS 15-SECOND SHOT") || /SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3/.test(text)) return text;
+  if (text.includes("SINGLE CONTINUOUS 15-SECOND SHOT") || /SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3/.test(text)) return text;
   const current = Number(head[2]);
   if (!(current > 15 && current < 30)) return text;
   const speech = readQuoted(text).join(" ");
