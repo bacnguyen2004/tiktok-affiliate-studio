@@ -60,7 +60,7 @@ export async function loadSettings() {
   syncGrokTargetFields();
   if (durEl) durEl.value = String(state.settings.videoDuration);
   if (durEl && state.settings.videoDuration !== 15) {
-    try { chrome.storage?.local?.get(["splitScenesMode"], (st) => { if (st?.splitScenesMode && durEl.value === "30") durEl.value = "30-split"; }); } catch { /* ignore */ }
+    try { chrome.storage?.local?.get(["splitScenesMode"], (st) => { if (durEl.value !== "30") return; if (st?.splitScenesChoice === "30-split3") durEl.value = "30-split3"; else if (st?.splitScenesMode) durEl.value = "30-split"; }); } catch { /* ignore */ }
   }
   if (fmtEl) fmtEl.value = state.settings.videoStyle;
   if (priceEl) priceEl.value = state.settings.priceMode;

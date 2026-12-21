@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.3.0 — Chế độ 30 giây tách 3 cảnh × 10s cho video bán hàng (2026-12-21)
+
+- **Mới: `splitPromptIntoThreeScenes()`** trong `src/core/split-scenes.js` (chế độ 2 cảnh × 15s vẫn giữ nguyên). Hàm tách Master Prompt V7 30 giây thành 3 prompt Grok độc lập, mỗi prompt 10 giây, mỗi cảnh là một cú máy liên tục:
+  - **Cảnh 1 — Nhân vật mở hook**: trung cảnh cố định, nhân vật đứng cạnh sản phẩm đang đặt yên trên bàn. Không cắt cảnh chen, không bàn tay rời, không chuyển cảnh cận, không bóng mờ chồng hình, không nhấc đế hay dây điện.
+  - **Cảnh 2 — Cận cảnh sản phẩm, chỉ có tay**: cận cảnh trong đúng căn bếp/bàn và ánh sáng như Cảnh 1, không có mặt hay đầu nhân vật. Mục CHARACTER được thay bằng `Hands-only product demonstration. No face, no head, and no presenter body on camera. Natural voice-over only.`, mọi lời thoại chuyển thành Voiceover. Metadata `includeCharacterPhotos: false`.
+  - **Cảnh 3 — Nhân vật chốt CTA**: trung cảnh cố định, có ghi chú giữ nguyên nhân vật, trang phục, phòng, ánh sáng và sản phẩm như Cảnh 1; không chỉ tay, không nhấc đế/dây điện, chuyển động nhẹ tới khung hình cuối.
+  - Chia lời thoại theo số tiếng đọc thực tế, mục tiêu khoảng 30–36 tiếng mỗi cảnh, cảnh báo khi trên 38 tiếng. Nếu chia theo cảnh nguyên bị lệch, điểm chia được dời tới dấu phẩy hoặc cuối câu gần nhất. Toàn bộ lời thoại được giữ nguyên thứ tự. Mốc thời gian mỗi cảnh được tính lại về 0–10 giây theo số tiếng. Các câu nói về cắt cảnh hay chuyển cảnh mờ được bỏ hoặc viết lại.
+- **Gửi Grok** (`src/background/grok.js`): nhận `skipCharacterPhotos: true` / `includeCharacterPhotos: false`. Prompt cận cảnh Cảnh 2 cũng tự được nhận diện, nên chỉ gửi ảnh sản phẩm. Prompt 10 giây một cú máy không bị thêm luật 3–4 cảnh, không bị thêm luật 15 giây và không bị kéo lên 30 giây. Cảnh 2 không bị thêm lại các luật yêu cầu nhân vật lên hình.
+- **Giao diện**:
+  - Bước 3 có thêm lựa chọn `30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)` ở đầu danh sách. Khi tạo prompt vẫn gửi 30 giây cho backend. Lựa chọn tách cảnh được ghi nhớ.
+  - Mục tách cảnh ở Bước 3 hiện 3 thẻ khi chọn 3 × 10s, mỗi thẻ có nhãn vai trò, số tiếng (màu vàng khi trên 38 tiếng với 10s, trên 58 tiếng với 15s), ô xem prompt và nút sao chép. Khi chọn 2 × 15s, mục này hiện 2 thẻ như trước.
+  - Bước 4 hiện 3 nút `Gửi Cảnh 1 (10s · Hook) → Grok`, `Gửi Cảnh 2 (10s · Cận SP) → Grok`, `Gửi Cảnh 3 (10s · CTA) → Grok` khi chọn 3 × 10s. Các nút xếp dọc ở khung hẹp và xếp 3 cột từ 400px.
+- Giữ nguyên các model `gpt-6.2-sol` (mặc định) và `gpt-6.2-astra` đã thêm ở commit trước.
+- **Kiểm thử**: mở rộng `scripts/test-split-scenes.mjs`.
+
 ## 3.2.0 — Chế độ 30 giây tách 2 cảnh × 15s (2026-12-21)
 
 - **Mới: `src/core/split-scenes.js`** — `splitPromptIntoTwoScenes()` tách bất kỳ Master Prompt V7 30 giây nào (API, ChatGPT Web hoặc đã lưu) thành 2 prompt Grok độc lập, mỗi prompt 15 giây:

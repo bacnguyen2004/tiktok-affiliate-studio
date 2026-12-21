@@ -19,7 +19,7 @@ import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
 import { fitGrokDuration } from "../core/grok-timing.js";
-import { isSingleShotPrompt } from "../core/split-scenes.js";
+import { isSingleShotPrompt, isHandsOnlyCloseupPrompt } from "../core/split-scenes.js";
 import { SINGLE_SHOT_RULE } from "../core/video-quality.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 
@@ -101,7 +101,10 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       : { format: msg.format || "auto", usesPresenter: msg.usesPresenter, caption: msg.caption || "" };
     const webDraft = project.prompts?.localDraft?.source === "chatgpt_web";
     const faceless = ["hands", "pov", "product"].includes(chatPack.format);
-    const characterDataUrls = faceless ? [] : fromPanel.length ? fromPanel : storedCharacterUrls;
+    // v3.3.0: Cảnh 2 (10s hands-only close-up) is sent with product photos only — never the character face photos.
+    const skipCharacterPhotos = msg.skipCharacterPhotos === true || msg.includeCharacterPhotos === false
+      || isHandsOnlyCloseupPrompt(promptText);
+    const characterDataUrls = faceless || skipCharacterPhotos ? [] : fromPanel.length ? fromPanel : storedCharacterUrls;
     // v3.1.3: repair faceless wording for ChatGPT Web drafts too when a character photo is attached.
     if (characterDataUrls.length) promptText = ensureOnCameraCharacter(promptText);
     const singleShot = msg.singleShot === true || isSingleShotPrompt(promptText);
@@ -116,11 +119,11 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
         promptText = fitted;
       }
     }
-    const attachCharacter = characterDataUrls.length > 0 || grokAttachCharacter({
+    const attachCharacter = !skipCharacterPhotos && (characterDataUrls.length > 0 || grokAttachCharacter({
       format: characterDataUrls.length ? "hybrid" : chatPack.format,
       usesPresenter: chatPack.usesPresenter,
       masterPrompt: promptText,
-    });
+    }));
     const grokCharacterUrls = attachCharacter ? characterDataUrls : [];
     if (attachCharacter && !characterDataUrls.length) {
       try { if (packed.storedInSession) await chrome.storage.session.remove(packed.key); } catch { /* ignore */ }

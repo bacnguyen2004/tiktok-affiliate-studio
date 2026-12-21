@@ -7,6 +7,7 @@ import {
 import { fitGrokDuration, enforceGrokDuration, spokenSyllables } from "../src/core/grok-timing.js";
 import {
   splitPromptIntoTwoScenes, parseStoryBeats, isSingleShotPrompt, SINGLE_SHOT_RULE, PART2_CONTINUITY_NOTE,
+  splitPromptIntoThreeScenes, isHandsOnlyCloseupPrompt, SINGLE_SHOT_10_RULES, PART3_CONTINUITY_NOTE, HANDS_ONLY_CHARACTER_10,
 } from "../src/core/split-scenes.js";
 import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313 } from "../src/core/video-quality.js";
 
@@ -135,7 +136,105 @@ ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh
 const promptJs = read("src/panel/prompt.js");
 ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
 ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.2.0" && JSON.parse(read("package.json")).version === "3.2.0", "version 3.2.0");
+ok(JSON.parse(read("manifest.json")).version === "3.3.0" && JSON.parse(read("package.json")).version === "3.3.0", "version 3.3.0 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
-console.log("Split 2 × 15s scenes OK: " + checks + " checks");
+
+// ---------------------------------------------------------------------------
+// v3.3.0: 3 cảnh × 10s (Hook · Cận SP chỉ tay · CTA)
+// ---------------------------------------------------------------------------
+{
+  const r = splitPromptIntoThreeScenes(kettle);
+  ok(r.ok, "3-scene: kettle split ok (" + r.reason + ")");
+  ok(Array.isArray(r.scenes) && r.scenes.length === 3 && r.scenes[0] === r.scene1 && r.scenes[2] === r.scene3, "3-scene: scenes array");
+  const joined = r.scenes.map((s) => spokenOf(s).join(" ")).join(" ");
+  assert.deepEqual(words(joined), words(spokenOf(kettle).join(" ")), "3-scene: 100% of spoken words preserved in order");
+  checks += 1;
+  ok(r.stats.totalSyllables >= 112, "3-scene: expanded syllable total " + r.stats.totalSyllables);
+  ok(r.stats.sceneSyllables.every((n) => n <= 40), "3-scene: balanced near 38 (" + r.stats.sceneSyllables.join("/") + ")");
+  ok(Math.max(...r.stats.sceneSyllables) - Math.min(...r.stats.sceneSyllables) <= 3, "3-scene: spread small");
+  ok(spokenOf(r.scene1)[0].startsWith("Các bác khoan lướt"), "3-scene: hook starts Cảnh 1");
+  ok(spokenOf(r.scene3).join(" ").endsWith("giúp em nha."), "3-scene: CTA ends Cảnh 3");
+  r.scenes.forEach((scene, i) => {
+    const part = i + 1;
+    const label = "3-scene part " + part;
+    ok(/^Create a complete 10-second vertical 9:16/m.test(scene), label + ": 10-second objective");
+    ok(/^DURATION: 10 seconds$/m.test(scene), label + ": DURATION: 10 seconds");
+    const rg = ranges(scene);
+    ok(rg.length >= 1 && rg[0][0] === 0 && rg[rg.length - 1][1] === 10, label + ": timestamps span 0–10");
+    ok(rg.every(([a, b], k) => b > a && (k === 0 || Math.abs(a - rg[k - 1][1]) < 0.11)), label + ": timestamps continuous");
+    ok(scene.includes(SINGLE_SHOT_10_RULES[i]), label + ": part single-shot rule");
+    ok(!scene.includes("3 to 4 clean shots") && !/instant cuts/i.test(scene) && !/\bcut to\b/i.test(scene.replace(/"[^"]*"/g, ""))
+      && !scene.includes(SINGLE_SHOT_RULE), label + ": no multi-cut / 15s single-shot wording");
+    ok(!/\bcrossfade/i.test(scene.replace(/NO ghost crossfades/g, "")), label + ": no crossfade instructions");
+    for (const heading of ["PRODUCT REFERENCE", "CHARACTER", "ENVIRONMENT", "AUDIO AND VOICE PERFORMANCE", "ESSENTIAL REQUIREMENTS"]) {
+      ok(scene.includes("\n" + heading + "\n"), label + ": keeps " + heading);
+    }
+    ok(/never levitate/.test(scene) && /Never print, morph, or hallucinate/.test(scene), label + ": keeps physics + anti-morph rules");
+    ok(isSingleShotPrompt(scene), label + ": detected as single-shot");
+    const sent = enforceGrokDuration(applyVideoQualityRules(ensureOnCameraCharacter(scene)), { preset: 30 });
+    ok(/Create a complete 10-second/.test(sent) && !/Create a complete (?:30|26|15)-second/.test(sent), label + ": send keeps 10s");
+    ok(!sent.includes("3 to 4 clean shots") && !sent.includes(SINGLE_SHOT_RULE), label + ": send adds no multi-shot / 15s rule");
+    ok(sent.includes(SINGLE_SHOT_10_RULES[i]), label + ": send keeps part rule");
+    ok(applyVideoQualityRules(sent) === sent, label + ": pre-send rules idempotent");
+    ok(fitGrokDuration(scene.replace("10-second", "26-second"), { preset: 30 }) === scene.replace("10-second", "26-second"),
+      label + ": fitGrokDuration never stretches a 10s part");
+  });
+  // Roles
+  ok(/Part 1 of 3 — Hook & Introduction/.test(r.scene1) && /presenter beside the product resting steadily/.test(r.scene1), "Cảnh 1: hook + presenter medium shot");
+  ok(/NO disembodied hands, NO close-up insert transitions, NO ghost crossfades/.test(r.scene1), "Cảnh 1: anti-glitch rules");
+  ok(/\nCHARACTER\n\nHands-only product demonstration\. No face, no head, and no presenter body on camera\. Natural voice-over only\./.test(r.scene2),
+    "Cảnh 2: CHARACTER replaced with hands-only directive");
+  ok(!/^Dialogue:/m.test(r.scene2) && /^Voiceover:/m.test(r.scene2), "Cảnh 2: all lines are voice-over");
+  ok(!/Show the presenter \(matching/.test(r.scene2) && !/forced close-up talking-head/.test(r.scene2), "Cảnh 2: no presenter-on-camera rules");
+  {
+    const sent2 = applyVideoQualityRules(r.scene2);
+    ok(!/Show the presenter \(matching/.test(sent2) && !/forced close-up talking-head/.test(sent2), "Cảnh 2: send does not re-add presenter rules");
+  }
+  ok(/NO presenter face or head on camera/.test(r.scene2) && /NEVER invent extra windows, measurement markings, or garbled stickers/.test(r.scene2),
+    "Cảnh 2: no face + no invented markings");
+  ok(isHandsOnlyCloseupPrompt(r.scene2) && !isHandsOnlyCloseupPrompt(r.scene1) && !isHandsOnlyCloseupPrompt(r.scene3), "Cảnh 2: hands-only detection");
+  ok(r.scene3.includes(PART3_CONTINUITY_NOTE), "Cảnh 3: continuity note");
+  ok(/NEVER point an extended index finger directly at the product or camera/.test(r.scene3) && /no freeze at 0:09–0:10/.test(r.scene3),
+    "Cảnh 3: no-pointing + no-freeze");
+  assert.deepEqual(r.sceneMeta.map((m) => m.includeCharacterPhotos), [true, false, true], "sceneMeta includeCharacterPhotos");
+  checks += 1;
+  ok(HANDS_ONLY_CHARACTER_10.startsWith("Hands-only product demonstration"), "hands-only directive constant");
+
+  // Balanced shorter script uses whole beats or clauses without losing words.
+  const rs = splitPromptIntoThreeScenes(kettlePrompt(shortLines, [0, 6, 12, 17, 24, 30]));
+  ok(rs.ok, "3-scene: balanced script ok");
+  assert.deepEqual(words(rs.scenes.map((s) => spokenOf(s).join(" ")).join(" ")), words(shortLines.join(" ")), "3-scene balanced: words preserved");
+  checks += 1;
+  ok(splitPromptIntoThreeScenes("").ok === false && splitPromptIntoThreeScenes("VIDEO OBJECTIVE\n\nHi").reason === "no_video_story", "3-scene: failure cases");
+  ok(splitPromptIntoThreeScenes(kettle).scene2 === r.scene2, "3-scene: deterministic");
+
+  // Backwards compatibility of 2-scene mode.
+  const two = splitPromptIntoTwoScenes(kettle);
+  ok(two.ok && two.scene1 === kr.scene1 && two.scene2 === kr.scene2, "2-scene mode unchanged");
+
+  // Wiring.
+  const grok = read("src/background/grok.js");
+  ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false/.test(grok), "grok.js honours skipCharacterPhotos / includeCharacterPhotos:false");
+  ok(/isHandsOnlyCloseupPrompt\(promptText\)/.test(grok), "grok.js skips character photos for the hands-only close-up prompt");
+  ok(/characterDataUrls = faceless \|\| skipCharacterPhotos \? \[\]/.test(grok), "grok.js attaches no character photos when skipped");
+  ok(/attachCharacter = !skipCharacterPhotos &&/.test(grok), "grok.js never requires a character photo for Scene 2");
+  const video = read("src/panel/video.js");
+  ok(/sceneDuration: 10/.test(video) && /skipCharacterPhotos: !includeCharacterPhotos/.test(video), "video panel sends sceneDuration 10 + skipCharacterPhotos");
+  const html = read("src/sidepanel.html");
+  ok(html.includes('<option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>'), "duration option 30-split3 present");
+  ok(html.indexOf('value="30-split3"') < html.indexOf('<option value="30">'), "30-split3 listed as top recommended option");
+  ok(html.includes('<option value="30-split">') && html.includes('<option value="30">30 giây</option>') && html.includes('<option value="15">'), "existing duration options intact");
+  for (const id of ["split-scenes-title", "split-scene1-title", "split-scene2-title", "split-scene3-card", "split-scene3-title", "split-scene3-badge",
+    "textarea-scene3", "btn-copy-scene3", "grok-split3-send-bar", "grok-split3-send-note",
+    "btn-send-grok-scene1-10s", "btn-send-grok-scene2-10s", "btn-send-grok-scene3-10s"]) {
+    ok(html.includes('id="' + id + '"'), "HTML has #" + id);
+  }
+  ok(html.includes("Gửi Cảnh 1 (10s · Hook) → Grok") && html.includes("Gửi Cảnh 2 (10s · Cận SP) → Grok") && html.includes("Gửi Cảnh 3 (10s · CTA) → Grok"),
+    "10s send buttons labelled");
+  ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
+  ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
+  ok(JSON.parse(read("manifest.json")).version === "3.3.0" && JSON.parse(read("package.json")).version === "3.3.0", "version 3.3.0");
+}
+
+console.log("Split 2 × 15s and 3 × 10s scenes OK: " + checks + " checks");

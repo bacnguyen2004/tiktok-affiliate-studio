@@ -733,3 +733,11 @@ code { font-family: var(--mono); font-size: 0.95em; color: #ffd1da; }
   line-height: 1.25;
 }
 .split-send-note { margin-top: 4px; }
+
+/* v3.3.0 — Tách 3 cảnh × 10s */
+.split-send-bar-3 { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 400px) {
+  .split-send-bar-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.split-send-bar-3 .btn { font-size: 12px; }
+.split-scene-title { min-width: 0; overflow-wrap: anywhere; }

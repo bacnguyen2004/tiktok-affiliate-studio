@@ -198,6 +198,7 @@
             <div class="field-group">
               <label for="select-duration">Thời lượng</label>
               <select id="select-duration">
+                <option value="30-split3">30 giây — Tách 3 cảnh × 10s (Bán hàng tốt nhất)</option>
                 <option value="30">30 giây</option>
                 <option value="15">15 giây (Ổn định nhất cho Grok)</option>
                 <option value="30-split">30 giây — Tách 2 cảnh × 15s (Đẹp nhất cho Grok)</option>
@@ -259,13 +260,13 @@
 
           <details id="split-scenes-box" class="split-box space-top" open>
             <summary class="split-summary">
-              <span>Tách 2 cảnh × 15s (= 30s)</span>
+              <span id="split-scenes-title">Tách 2 cảnh × 15s (= 30s)</span>
               <span id="split-scenes-badge" class="chip">Chưa có prompt</span>
             </summary>
             <p id="split-scenes-note" class="muted-xs">Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.</p>
             <div class="split-scene">
               <div class="split-scene-head">
-                <span class="split-scene-title">Cảnh 1 (15s)</span>
+                <span id="split-scene1-title" class="split-scene-title">Cảnh 1 (15s)</span>
                 <span id="split-scene1-badge" class="chip">0 tiếng</span>
                 <button id="btn-copy-scene1" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 1</button>
               </div>
@@ -273,11 +274,19 @@
             </div>
             <div class="split-scene">
               <div class="split-scene-head">
-                <span class="split-scene-title">Cảnh 2 (15s)</span>
+                <span id="split-scene2-title" class="split-scene-title">Cảnh 2 (15s)</span>
                 <span id="split-scene2-badge" class="chip">0 tiếng</span>
                 <button id="btn-copy-scene2" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 2</button>
               </div>
               <textarea id="textarea-scene2" class="split-text" rows="5" readonly placeholder="Cảnh 2 sẽ tự tạo từ Master Prompt."></textarea>
+            </div>
+            <div id="split-scene3-card" class="split-scene hidden">
+              <div class="split-scene-head">
+                <span id="split-scene3-title" class="split-scene-title">Cảnh 3 · 10s · Nhân vật chốt CTA</span>
+                <span id="split-scene3-badge" class="chip">0 tiếng</span>
+                <button id="btn-copy-scene3" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 3</button>
+              </div>
+              <textarea id="textarea-scene3" class="split-text" rows="5" readonly placeholder="Cảnh 3 sẽ tự tạo từ Master Prompt."></textarea>
             </div>
           </details>
 
@@ -321,6 +330,12 @@
             <button id="btn-send-grok-scene2" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (15s) → Grok</button>
           </div>
           <p id="grok-split-send-note" class="muted-xs split-send-note">Chế độ 2 cảnh × 15s: gửi từng cảnh, mỗi cảnh là 1 cú máy 15 giây liên tục.</p>
+          <div id="grok-split3-send-bar" class="split-send-bar split-send-bar-3 space-top-sm hidden">
+            <button id="btn-send-grok-scene1-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (10s · Hook) → Grok</button>
+            <button id="btn-send-grok-scene2-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (10s · Cận SP) → Grok</button>
+            <button id="btn-send-grok-scene3-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 3 (10s · CTA) → Grok</button>
+          </div>
+          <p id="grok-split3-send-note" class="muted-xs split-send-note hidden">Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.</p>
           <div class="btn-row space-top-sm">
             <button id="btn-open-grok-tab" class="btn btn-ghost btn-sm">Mở tab Grok</button>
             <button id="btn-mark-video-done" class="btn btn-ghost btn-sm">Đánh dấu Video đã xong</button>

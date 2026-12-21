@@ -1,7 +1,7 @@
 /** v3.2.0: split a V7 30s Master Prompt into two standalone 15-second single-shot Grok prompts (Cảnh 1 + Cảnh 2). */
 
 import { spokenSyllables } from "./grok-timing.js";
-import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE } from "./video-quality.js";
+import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE, PRESENTER_PRESENCE_RULE, SILENT_PRESENTER_RULE } from "./video-quality.js";
 
 export { SINGLE_SHOT_RULE };
 export const PART2_CONTINUITY_NOTE =
@@ -25,7 +25,8 @@ function fmt(n) {
 
 /** True when the prompt is a split single-shot 15s part. */
 export function isSingleShotPrompt(text) {
-  return String(text || "").includes("SINGLE CONTINUOUS 15-SECOND SHOT");
+  const t = String(text || "");
+  return t.includes("SINGLE CONTINUOUS 15-SECOND SHOT") || isTenSecondSplitPrompt(t);
 }
 
 /** Split the prompt into heading → body sections (keeps order and any preamble). */
@@ -183,7 +184,7 @@ function stripMultiShot(text) {
       .replace(/\bGive each middle shot\b/g, "Give each moment")
       .replace(/\bKeep the setting and the product consistent\.\s*transitions and gestures/i, "Keep the setting and the product consistent.")
       .replace(/camera movement, transitions and gestures/gi, "camera movement and gestures")
-      .replace(/locked identically across every shot/gi, "locked identically throughout the shot")
+      .replace(/locked identically across every shot/gi, "locked identically throughout this shot")
       .replace(/, including the invitation\./g, ".")
       .replace(/Let speech flow across every picture cut/gi, "Let speech flow naturally through the whole shot");
   }).join("\n");
@@ -267,4 +268,257 @@ export function splitPromptIntoTwoScenes(promptText) {
     allLines: beats.flatMap((b) => b.speech),
   };
   return { ok: true, scene1, scene2, stats, reason: "" };
+}
+
+// ---------------------------------------------------------------------------
+// v3.3.0: 3 cảnh × 10s (Hook · Cận SP chỉ tay · CTA)
+// ---------------------------------------------------------------------------
+
+export const SPLIT3_PART_SECONDS = 10;
+export const SPLIT3_TARGET_MIN = 30;
+export const SPLIT3_TARGET_MAX = 36;
+export const SPLIT3_WARN_SYLLABLES = 38;
+
+export const SINGLE_SHOT_10_RULES = [
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 1 of 3 — Hook & Introduction). ONE fixed medium shot only: the presenter beside the product resting steadily on the counter/table. NO cutaways, NO disembodied hands, NO close-up insert transitions, NO ghost crossfades, NO scene cuts, NO lifting the product base or power cord.",
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3 — Product Close-up & Real-Use Demo). ONE tight close-up product shot only, in the EXACT same kitchen/table environment and lighting as Part 1. NO presenter face or head on camera. NO cutaways, NO insert transitions, NO ghost crossfades, NO scene cuts. The product stays firmly seated on the counter: NEVER lift the electric base or dangle a power cord; NEVER invent extra windows, measurement markings, or garbled stickers not in the reference photo.",
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 3 of 3 — Closing Benefit & CTA). ONE fixed medium shot only: the presenter beside the product with a relaxed natural posture. NEVER point an extended index finger directly at the product or camera, NEVER lift the base or power cord, NO cutaways, NO ghost crossfades, NO scene cuts. Keep natural subtle motion all the way to the final frame (no freeze at 0:09–0:10).",
+];
+export const PART3_CONTINUITY_NOTE =
+  "Part 3 of 3 — keep the EXACT same presenter, face, hair, clothing, room, lighting, and exact same product appearance as Part 1 (no extra stickers, windows, or altered parts).";
+export const PART1_OF3_NOTE =
+  "Part 1 of 3 — the opening hook of a 30-second story told in three 10-second single shots.";
+export const HANDS_ONLY_CHARACTER_10 =
+  "Hands-only product demonstration. No face, no head, and no presenter body on camera. Natural voice-over only.";
+export const SPLIT3_SCENE_META = [
+  { part: 1, seconds: 10, role: "hook", includeCharacterPhotos: true },
+  { part: 2, seconds: 10, role: "closeup", includeCharacterPhotos: false },
+  { part: 3, seconds: 10, role: "cta", includeCharacterPhotos: true },
+];
+
+/** True when the prompt is a split 10s part of the 3 × 10s mode. */
+export function isTenSecondSplitPrompt(text) {
+  return /SINGLE CONTINUOUS 10-SECOND SHOT \(Part [123] of 3/.test(String(text || ""));
+}
+/** True for the hands-only close-up part (Part 2 of 3). */
+export function isHandsOnlyCloseupPrompt(text) {
+  return String(text || "").includes("SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3");
+}
+
+// Split a beat's speech into clause pieces at commas / semicolons / sentence ends (never inside "2,5").
+function clausePieces(beat) {
+  if (beat.speech.length !== 1) return [beat];
+  const text = beat.text;
+  const pieces = [];
+  let last = 0;
+  const re = /(?:[,;](?=\s)|[.!?…]+(?=\s|$))\s*/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const end = m.index + m[0].length;
+    const piece = text.slice(last, end).trim();
+    if (piece) pieces.push(piece);
+    last = end;
+  }
+  const tail = text.slice(last).trim();
+  if (tail) pieces.push(tail);
+  if (pieces.length <= 1) return [beat];
+  return pieces.map((p, i) => {
+    const b = rewriteSpeech(beat, p);
+    // Scale the original time span across pieces by syllables for weighting only.
+    return { ...b, start: beat.start, end: beat.end, pieceOf: beat, pieceIndex: i };
+  });
+}
+
+function syllableWeight(b) {
+  return Math.max(b.syllables, 0.5);
+}
+
+
+// Merge consecutive clause pieces that came from the same original beat and landed in the same part,
+// so a beat is only divided where a part boundary falls.
+function mergePieces(part) {
+  const out = [];
+  for (const b of part) {
+    const prev = out[out.length - 1];
+    if (prev && b.pieceOf && prev.pieceOf === b.pieceOf) {
+      const text = (prev.text + " " + b.text).trim();
+      out[out.length - 1] = rewriteSpeech(prev, text);
+      out[out.length - 1].pieceOf = b.pieceOf;
+    } else {
+      out.push(b);
+    }
+  }
+  return out;
+}
+
+function renderTenSecondBeats(beats) {
+  if (!beats.length) return "";
+  const weights = beats.map(syllableWeight);
+  const span = weights.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const out = [];
+  beats.forEach((b, i) => {
+    let s = (acc / span) * SPLIT3_PART_SECONDS;
+    acc += weights[i];
+    let e = (acc / span) * SPLIT3_PART_SECONDS;
+    if (i === 0) s = 0;
+    if (i === beats.length - 1) e = SPLIT3_PART_SECONDS;
+    const tail = b.header.replace(BEAT_RE, "$3");
+    out.push(fmt(s) + "–" + fmt(e) + " seconds" + tail, ...b.lines, "");
+  });
+  return out.join("\n").replace(/\s+$/, "");
+}
+
+const sylSum = (list) => list.reduce((s, b) => s + b.syllables, 0);
+
+function bestThreeWay(units) {
+  let best = null;
+  for (let i = 1; i < units.length - 1; i += 1) {
+    for (let j = i + 1; j < units.length; j += 1) {
+      const parts = [units.slice(0, i), units.slice(i, j), units.slice(j)];
+      if (parts.some((p) => !p.some((b) => b.speech.length))) continue;
+      const s = parts.map(sylSum);
+      const max = Math.max(...s);
+      const spread = max - Math.min(...s);
+      const score = max * 10 + spread;
+      if (!best || score < best.score) best = { parts, s, max, score };
+    }
+  }
+  return best;
+}
+
+function stripMultiShot10(text, part) {
+  const rule = SINGLE_SHOT_10_RULES[part - 1];
+  let out = text.replaceAll(MULTI_SHOT_RULE, rule).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, rule).replaceAll(SINGLE_SHOT_RULE, rule);
+  out = out.split("\n").map((line) => {
+    if (/^\s*"/.test(line)) return line;
+    if (line.includes("SINGLE CONTINUOUS 10-SECOND SHOT")) return line;
+    if (/\bUse \d+ to \d+ (?:clean |distinct )?(?:camera )?shots\b/i.test(line)
+        || /\b(?:multiple|several|various) (?:camera )?(?:shots|cuts)\b.*\bcuts?\b/i.test(line)
+        || /\bjoined by (?:clean )?(?:instant |hard )?cuts\b/i.test(line)) return rule;
+    return line
+      .replace(/;?\s*this does not mean one continuous shot for the whole video\.?/i, "; keep this one continuous shot for the whole 10 seconds.")
+      .replace(/\bCut to a verified finished state\b/g, "Show a verified finished state")
+      .replace(/\bcut to\b/gi, "show")
+      .replace(/\bcrossfades?\b/gi, "transitions")
+      .replace(/\bGive each middle shot\b/g, "Give each moment")
+      .replace(/camera movement, transitions and gestures/gi, "camera movement and gestures")
+      .replace(/locked identically across every shot/gi, "locked identically throughout this shot")
+      .replace(/, including the invitation\./g, ".")
+      .replace(/Let speech flow across every picture cut/gi, "Let speech flow naturally through the whole shot");
+  }).join("\n");
+  let seen = false;
+  out = out.split("\n").filter((line) => {
+    if (line.trim() !== rule) return true;
+    if (seen) return false;
+    seen = true;
+    return true;
+  }).join("\n");
+  if (!seen) out = out.replace(/\s+$/, "") + "\n" + rule + "\n";
+  return out;
+}
+
+function buildTenSecondPart(sections, beats, preamble, part) {
+  const copy = sections.map((s) => ({ heading: s.heading, lines: [...s.lines] }));
+  const obj = copy.find((s) => s.heading === "VIDEO OBJECTIVE");
+  if (obj) {
+    let body = obj.lines.join("\n");
+    if (OBJECTIVE_RE.test(body)) {
+      body = body.replace(OBJECTIVE_RE, (_, a, __, c) => a + SPLIT3_PART_SECONDS + c);
+    } else {
+      body = "\nCreate a complete 10-second vertical 9:16 Vietnamese TikTok Shop affiliate video in a single generation.\n" + body;
+    }
+    body = body.replace(/\s+$/, "") + "\nDURATION: 10 seconds\n"
+      + (part === 3 ? PART3_CONTINUITY_NOTE : part === 1 ? PART1_OF3_NOTE
+        : "Part 2 of 3 — product close-up in the EXACT same room, tabletop and lighting as Part 1, with the exact same product appearance.") + "\n";
+    obj.lines = body.split("\n");
+  }
+  const story = copy.find((s) => s.heading === "VIDEO STORY");
+  if (story) {
+    const pre = preamble.join("\n").replace(/^\n+|\n+$/g, "");
+    let beatsText = renderTenSecondBeats(beats);
+    if (part === 2) {
+      // Hands-only close-up: no presenter on camera, so every line is voice-over and presenter stage directions go.
+      beatsText = beatsText.split("\n")
+        .map((l) => (/^\s*Dialogue\s*:/i.test(l) ? "Voiceover:" : l))
+        .filter((l) => !(/presenter/i.test(l) && !/^\s*"/.test(l)))
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n");
+      beatsText = beatsText.replace(/^(\s*[\d.,]+–[\d.,]+ seconds[^\n]*\n)/gm, "$1Close-up of the product resting on the counter; natural hands may demonstrate it.\n");
+    }
+    if (part === 1 || part === 3) {
+      beatsText = beatsText.replace(/^(\s*[\d.,]+–[\d.,]+ seconds[^\n]*\n)/gm,
+        "$1Fixed medium shot: the presenter beside the product resting steadily on the counter.\n");
+    }
+    story.lines = ["", ...(pre ? [pre, ""] : []), ...beatsText.split("\n"), ""];
+  }
+  if (part === 2) {
+    const ch = copy.find((s) => s.heading === "CHARACTER");
+    if (ch) ch.lines = ["", HANDS_ONLY_CHARACTER_10, ""];
+    else {
+      const at = copy.findIndex((s) => s.heading === "ENVIRONMENT");
+      copy.splice(at >= 0 ? at : copy.length, 0, { heading: "CHARACTER", lines: ["", HANDS_ONLY_CHARACTER_10, ""] });
+    }
+  }
+  const cam = copy.find((s) => s.heading === "CAMERA AND VISUAL STYLE");
+  if (cam) {
+    const shot = part === 2
+      ? "Tight close-up product shot from one steady camera angle for the whole 10 seconds. Only natural hands may enter to demonstrate the product; keep the product seated on the counter."
+      : "Fixed medium shot from one steady camera angle for the whole 10 seconds: the presenter beside the product. Keep the setting and the product consistent.";
+    cam.lines = ["", shot, ""];
+  }
+  let text = stripMultiShot10(joinSections(copy), part);
+  if (part === 2) {
+    text = text.split("\n").filter((l) => /^\s*"/.test(l)
+      || !(l.includes(PRESENTER_PRESENCE_RULE) || l.includes(SILENT_PRESENTER_RULE))).join("\n")
+      .replace(/adjusted to the product\. Keep props secondary and avoid prolonged obstruction by the presenter\./,
+        "adjusted to the product. Keep props and hands secondary.")
+      .replace(/Show the presenter \(matching the attached character photo\)[^\n]*\n?/g, "");
+  }
+  return text;
+}
+
+/**
+ * Split any V7 Master Prompt into three standalone 10-second single-shot prompts
+ * (Cảnh 1 Hook · Cảnh 2 hands-only close-up · Cảnh 3 CTA).
+ * Returns { ok, scene1, scene2, scene3, scenes, sceneMeta, stats, reason }.
+ */
+export function splitPromptIntoThreeScenes(promptText) {
+  const fail = (reason, stats = null) => ({ ok: false, scene1: "", scene2: "", scene3: "", scenes: [], sceneMeta: SPLIT3_SCENE_META, stats, reason });
+  const text = String(promptText || "");
+  if (!text.trim()) return fail("empty");
+  const sections = splitSections(text);
+  const story = sections.find((s) => s.heading === "VIDEO STORY");
+  if (!story) return fail("no_video_story");
+  const { preamble, beats } = parseStoryBeats(story.lines.join("\n"));
+  const spoken = beats.filter((b) => b.speech.length);
+  if (!spoken.length) return fail("no_speech", { beats: beats.length });
+
+  let clauseSplit = false;
+  let best = beats.length >= 3 ? bestThreeWay(beats) : null;
+  if (!best || best.max > SPLIT3_WARN_SYLLABLES) {
+    const units = beats.flatMap(clausePieces);
+    const byClause = units.length >= 3 ? bestThreeWay(units) : null;
+    if (byClause && (!best || byClause.max < best.max)) { best = byClause; clauseSplit = true; }
+  }
+  if (!best) return fail("too_few_parts", { beats: beats.length });
+  const [p1, p2, p3] = best.parts.map(mergePieces);
+  const scene1 = buildTenSecondPart(sections, p1, preamble, 1);
+  const scene2 = buildTenSecondPart(sections, p2, preamble, 2);
+  const scene3 = buildTenSecondPart(sections, p3, preamble, 3);
+  const stats = {
+    beats: beats.length,
+    totalSyllables: sylSum(beats),
+    scene1Syllables: sylSum(p1),
+    scene2Syllables: sylSum(p2),
+    scene3Syllables: sylSum(p3),
+    sceneSyllables: [sylSum(p1), sylSum(p2), sylSum(p3)],
+    scene1Lines: p1.flatMap((b) => b.speech),
+    scene2Lines: p2.flatMap((b) => b.speech),
+    scene3Lines: p3.flatMap((b) => b.speech),
+    overLimit: [sylSum(p1), sylSum(p2), sylSum(p3)].map((s) => s > SPLIT3_WARN_SYLLABLES),
+    clauseSplit,
+    allLines: beats.flatMap((b) => b.speech),
+  };
+  return { ok: true, scene1, scene2, scene3, scenes: [scene1, scene2, scene3], sceneMeta: SPLIT3_SCENE_META, stats, reason: "" };
 }

@@ -6,7 +6,7 @@ import { $, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
-import { splitPromptIntoTwoScenes } from "../core/split-scenes.js";
+import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
 
 /** v3.2.0: "30-split" generates a normal 30s prompt and shows the 2 × 15s split view. */
 export function selectedDurationSeconds() {
@@ -15,8 +15,19 @@ export function selectedDurationSeconds() {
   return 30;
 }
 export function splitModeSelected() {
-  return $("select-duration")?.value === "30-split";
+  const v = $("select-duration")?.value;
+  return v === "30-split" || v === "30-split3";
 }
+/** v3.3.0: "30-split3" shows the 3 × 10s sales split (Hook · Cận SP · CTA). */
+export function splitThreeModeSelected() {
+  return $("select-duration")?.value === "30-split3";
+}
+
+const ROLE_TITLES_10 = [
+  "Cảnh 1 · 10s · Nhân vật mở hook",
+  "Cảnh 2 · 10s · Cận SP (chỉ gửi ảnh SP)",
+  "Cảnh 3 · 10s · Nhân vật chốt CTA",
+];
 
 let lastSplit = { ok: false, scene1: "", scene2: "", stats: null };
 export function currentSplitScenes() {
@@ -25,57 +36,94 @@ export function currentSplitScenes() {
 
 export function refreshSplitScenes() {
   const text = $("textarea-master-prompt")?.value?.trim() || "";
-  const r = text ? splitPromptIntoTwoScenes(text) : { ok: false, scene1: "", scene2: "", stats: null, reason: "empty" };
+  const three = splitThreeModeSelected();
+  const r = text
+    ? (three ? splitPromptIntoThreeScenes(text) : splitPromptIntoTwoScenes(text))
+    : { ok: false, scene1: "", scene2: "", scene3: "", stats: null, reason: "empty" };
   lastSplit = r;
-  const t1 = $("textarea-scene1");
-  const t2 = $("textarea-scene2");
-  if (t1) t1.value = r.ok ? r.scene1 : "";
-  if (t2) t2.value = r.ok ? r.scene2 : "";
-  const b1 = $("split-scene1-badge");
-  const b2 = $("split-scene2-badge");
+  const count = three ? 3 : 2;
+  const warnAt = three ? 38 : 58;
+  $("split-scene3-card")?.classList.toggle("hidden", !three);
+  const title = $("split-scenes-title");
+  if (title) title.textContent = three ? "Tách 3 cảnh × 10s (= 30s)" : "Tách 2 cảnh × 15s (= 30s)";
+  const texts = [r.scene1, r.scene2, r.scene3];
+  const syls = r.ok
+    ? (three ? r.stats.sceneSyllables : [r.stats.scene1Syllables, r.stats.scene2Syllables])
+    : [0, 0, 0];
+  for (let i = 1; i <= 3; i += 1) {
+    const ta = $("textarea-scene" + i);
+    if (ta) ta.value = r.ok ? (texts[i - 1] || "") : "";
+    const t = $("split-scene" + i + "-title");
+    if (t) t.textContent = three ? ROLE_TITLES_10[i - 1] : `Cảnh ${i} (15s)`;
+    const b = $("split-scene" + i + "-badge");
+    if (b) {
+      if (r.ok && i <= count) {
+        b.textContent = `~${syls[i - 1]} tiếng`;
+        b.className = syls[i - 1] > warnAt ? "chip chip-warn" : "chip chip-success";
+      } else {
+        b.textContent = "0 tiếng";
+        b.className = "chip";
+      }
+    }
+  }
   const badge = $("split-scenes-badge");
   const note = $("split-scenes-note");
   if (r.ok) {
-    const s1 = r.stats.scene1Syllables;
-    const s2 = r.stats.scene2Syllables;
-    if (b1) { b1.textContent = `~${s1} tiếng`; b1.className = s1 > 58 ? "chip chip-warn" : "chip chip-success"; }
-    if (b2) { b2.textContent = `~${s2} tiếng`; b2.className = s2 > 58 ? "chip chip-warn" : "chip chip-success"; }
     if (badge) { badge.textContent = `Tổng ~${r.stats.totalSyllables} tiếng`; badge.className = "chip chip-accent"; }
     if (note) {
-      const heavy = Math.max(s1, s2) > 58;
-      note.textContent = heavy
-        ? `Kịch bản khá dài cho 15 giây mỗi cảnh (Cảnh ${s1 >= s2 ? 1 : 2} ~${Math.max(s1, s2)} tiếng). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`
-        : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
+      const used = syls.slice(0, count);
+      const max = Math.max(...used);
+      const heavyIdx = used.indexOf(max) + 1;
+      if (max > warnAt) {
+        note.textContent = three
+          ? `Kịch bản khá dài cho 10 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng, nên ≤ 38). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`
+          : `Kịch bản khá dài cho 15 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`;
+      } else {
+        note.textContent = three
+          ? "Mỗi cảnh là 1 cú máy liên tục 10 giây: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm chỉ có tay (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA — ghép lại thành video 30 giây."
+          : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
+      }
     }
   } else {
-    if (b1) { b1.textContent = "0 tiếng"; b1.className = "chip"; }
-    if (b2) { b2.textContent = "0 tiếng"; b2.className = "chip"; }
     if (badge) {
-      badge.textContent = !text ? "Chưa có prompt" : "Cần prompt có từ 2 cảnh trở lên";
+      badge.textContent = !text ? "Chưa có prompt" : `Cần prompt có đủ lời thoại để tách ${count} cảnh`;
       badge.className = "chip";
     }
+    if (note) {
+      note.textContent = three
+        ? "Mỗi cảnh là 1 cú máy liên tục 10 giây — ghép Cảnh 1 + Cảnh 2 + Cảnh 3 thành video 30 giây."
+        : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
+    }
   }
+  refreshSplitSendBars();
   return r;
+}
+
+/** Show the matching Grok send buttons in Step 4. */
+export function refreshSplitSendBars() {
+  const three = splitThreeModeSelected();
+  for (const id of ["grok-split-send-bar", "grok-split-send-note"]) $(id)?.classList.toggle("hidden", three);
+  for (const id of ["grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.toggle("hidden", !three);
 }
 
 async function copyScene(part) {
   const r = refreshSplitScenes();
-  const text = part === 2 ? r.scene2 : r.scene1;
+  const three = splitThreeModeSelected();
+  const text = part === 3 ? r.scene3 : part === 2 ? r.scene2 : r.scene1;
   if (!r.ok || !text) {
     showToast("Chưa tách được cảnh từ Master Prompt.", "warning");
     return;
   }
   try {
     await navigator.clipboard.writeText(text);
-    showToast(`Đã sao chép Cảnh ${part} (15s)!`, "success");
+    showToast(`Đã sao chép Cảnh ${part} (${three ? 10 : 15}s)!`, "success");
   } catch {
-    const ta = $(part === 2 ? "textarea-scene2" : "textarea-scene1");
+    const ta = $("textarea-scene" + part);
     ta?.focus();
     ta?.select();
     setBanner("Không sao chép được tự động. Hãy nhấn Ctrl+C để sao chép.", "warning");
   }
 }
-
 
 function renderPromptFields() {
   const p = state.currentProject;
@@ -190,7 +238,7 @@ export function initPromptPanel() {
 
   $("select-duration")?.addEventListener("change", () => {
     const split = splitModeSelected();
-    try { chrome.storage?.local?.set({ splitScenesMode: split }); } catch { /* ignore */ }
+    try { chrome.storage?.local?.set({ splitScenesMode: split, splitScenesChoice: $("select-duration")?.value || "30" }); } catch { /* ignore */ }
     const box = $("split-scenes-box");
     if (split && box) box.open = true;
     refreshSplitScenes();
@@ -198,12 +246,16 @@ export function initPromptPanel() {
   try {
     chrome.storage?.local?.get(["splitScenesMode"], (stored) => {
       const sel = $("select-duration");
-      if (stored?.splitScenesMode && sel && sel.value === "30") sel.value = "30-split";
+      if (!sel || sel.value !== "30") return;
+      if (stored?.splitScenesChoice === "30-split3") sel.value = "30-split3";
+      else if (stored?.splitScenesMode) sel.value = "30-split";
+      refreshSplitScenes();
     });
   } catch { /* ignore */ }
 
   $("btn-copy-scene1")?.addEventListener("click", () => copyScene(1));
   $("btn-copy-scene2")?.addEventListener("click", () => copyScene(2));
+  $("btn-copy-scene3")?.addEventListener("click", () => copyScene(3));
   refreshSplitScenes();
 
   $("btn-gen-api")?.addEventListener("click", async () => {
