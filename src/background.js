@@ -19,6 +19,7 @@ import { narrationRisk, readTimelineSpeech } from "./core/sales-voice.js";
 import { buildLocalDraft, loadMasterTemplate } from "./core/prompt-engine.js";
 import { suggestSelectedImages, resolveProductImageUrls } from "./core/image-filter.js";
 import { buildScriptRequest, parseScriptResponse, normalizeModel, safeApiError } from "./core/gpt-script.js";
+import { migrateOpenAIModel } from "./core/openai-model.js";
 import {
   buildNarrationRequest,
   buildNarrationExpandRequest,
@@ -107,7 +108,10 @@ async function applyKnownBundledPrompts() {
   }
 }
 
+migrateOpenAIModel().catch((e) => log("[model] " + e.message));
+
 chrome.runtime.onInstalled.addListener(() => {
+  migrateOpenAIModel().catch((e) => log("[model] " + e.message));
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   log(`installed ${VERSION}`);
   applyKnownBundledPrompts().catch((e) => log(e.message));
@@ -115,6 +119,7 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.runtime.onStartup.addListener(() => {
+  migrateOpenAIModel().catch((e) => log("[model] " + e.message));
   telegram.warm().catch((e) => log(`[telegram] ${e.message}`));
 });
 
@@ -469,7 +474,7 @@ async function previewNarration(msg) {
   if (!project?.product || project.fetchId !== msg.fetchId) {
     return { ok: false, error: "Sản phẩm đã thay đổi. Hãy mở lại dự án." };
   }
-  const { openaiModel } = await chrome.storage.local.get("openaiModel");
+  const openaiModel = await migrateOpenAIModel();
   const product = { ...project.product, productId: project.productId };
   const context = await generationContext(msg, project, product, openaiModel);
   const images = (msg.imageUrls || project.selectedImages || []).slice(0, 6).map(url => ({ url }));
@@ -497,7 +502,7 @@ async function generateDirectorPack(msg, apiKey, project, product) {
   const warnings = [];
   const cost = { input: 0, output: 0, usd: 0, stages: {} };
   try {
-    const storedModel = (await chrome.storage.local.get("openaiModel")).openaiModel;
+    const storedModel = await migrateOpenAIModel();
     const context = await generationContext(msg, project, product, storedModel);
     const hasCharacter = !!context.character?.images?.length;
     const sendImages = msg.sendImages !== false && msg.writerPhotos !== false;
@@ -508,13 +513,14 @@ async function generateDirectorPack(msg, apiKey, project, product) {
       }
     })) : [];
     const model = normalizeModel(msg.model || storedModel);
+    const variant = appearanceSkuLabel(product.skus?.[msg.skuIndex]?.name);
     const body = buildDirectorPrompts(product, {
-      model, images, sendImages, hasCharacter, environment: context.settings?.environment || "",
+      variant, model, images, sendImages, hasCharacter, environment: context.settings?.environment || "",
     });
     if (msg.requestId) chrome.runtime.sendMessage({ type: "GENERATION_PROGRESS", requestId: msg.requestId, stage: "director" }).catch(() => {});
     log("[gpt] director start " + project.productId + " model=" + model + " images=" + images.length);
     const replyText = await requestStage(body, apiKey, cost, "director");
-    const plan = parseAndNormalizeDirectorResponse(replyText.text, { productName: product.title || "", hasCharacter });
+    const plan = parseAndNormalizeDirectorResponse(replyText.text, { productName: product.title || "", hasCharacter, useProductShots: false });
     if (!plan.ok) throw new Error(plan.error || "GPT không trả kế hoạch cảnh hợp lệ.");
     const masterPrompt = plan.masterSummary;
     const caption = plan.caption || project.prompts?.localDraft?.caption || "";
@@ -526,6 +532,7 @@ async function generateDirectorPack(msg, apiKey, project, product) {
         ...(latest.prompts?.localDraft || {}),
         variant: 1,
         duration: plan.totalDurationSec,
+        selectedSkuName: variant,
         masterPrompt,
         caption,
         source: "gpt_director",
@@ -562,6 +569,7 @@ async function generateDirectorPack(msg, apiKey, project, product) {
 
 async function generatePackLocked(msg) {
   const stored = await chrome.storage.local.get(["openaiApiKey", "openaiModel"]);
+  stored.openaiModel = await migrateOpenAIModel();
   const apiKey = String(stored.openaiApiKey || "").trim();
   if (!apiKey) return { ok: false, error: "Chưa có API key. Mở Nâng cao và dán key." };
   const project = await getProject(msg.productId);
@@ -1563,6 +1571,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return reply(
       (async () => {
         const stored = await chrome.storage.local.get(["openaiApiKey", "openaiModel"]);
+        stored.openaiModel = await migrateOpenAIModel();
         const apiKey = String(stored.openaiApiKey || "").trim();
         if (!apiKey) return { ok: false, error: "Chưa có API key. Dán key OpenAI trong tab Prompt." };
         const input = {

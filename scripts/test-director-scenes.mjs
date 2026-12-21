@@ -67,16 +67,21 @@ for (const n of [2, 3, 4]) {
     ok(s.durationSec >= 6 && s.durationSec <= 15, "durationSec within 6–15");
     ok(s.syllables > 0, "syllables computed");
     ok(s.includeCharacterPhotos === (s.role === "presenter"), "includeCharacterPhotos follows role for " + s.role);
-    ok(s.grokPrompt.startsWith("Vertical 9:16 TikTok video, " + s.durationSec + "s, 2 shots, hard cut."), "line 1 with duration + 2 shots");
-    ok(s.grokPrompt.includes('Audio: Warm Southern Vietnamese female voice, no music: "' + s.dialogue + '"'), "audio line with dialogue");
-    ok(words(s.grokPrompt) <= 130, "compact prompt ≤ 130 words (" + words(s.grokPrompt) + ")");
+    ok(s.grokPrompt.startsWith("Create one complete " + s.durationSec + "-second vertical 9:16"), "goal scene header");
+    ok(s.grokPrompt.includes('"' + s.dialogue + '"'), "exact dialogue");
+    ok(/One warm, close Southern Vietnamese female voice/.test(s.grokPrompt), "continuous Southern voice");
+    ok(words(s.grokPrompt) <= 260, "goal prompt stays readable (" + words(s.grokPrompt) + " words)");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "no '" + b + "' in compact prompt");
-    if (s.role === "presenter") ok(s.grokPrompt.includes("uploaded character photo") && s.grokPrompt.includes("attached product photo"), "presenter references character + product photos");
-    else ok((s.grokPrompt.includes("Product close-up") || s.grokPrompt.includes("Hands only")) && s.grokPrompt.includes("voiceover"), "close-up is hands-only voiceover");
+    if (s.role === "presenter") {
+      ok(s.grokPrompt.includes("\nDialogue:\n") && s.grokPrompt.includes("uploaded character photo") && s.grokPrompt.includes("attached product photo"), "presenter speaks beside the product");
+    } else {
+      ok(s.grokPrompt.includes("\nVoiceover:\n") && s.grokPrompt.includes("attached product photo") && !/character photo/i.test(s.grokPrompt), "product-only line keeps the same voice");
+    }
     if (s.role === "presenter") ok(s.shots.some((sh) => sh.subject === "presenter"), "presenter clip has a presenter shot");
-    if (i === 0) ok(!s.grokPrompt.includes("from Clip 1"), "scene 1 has no continuity line");
-    else ok(/product as Clip 1/.test(s.grokPrompt), "scene " + (i + 1) + " keeps continuity");
-    if (i > 0 && s.role === "presenter") ok(s.grokPrompt.includes("Same setting, presenter and product as Clip 1"), "presenter continuity keeps presenter and outfit");
+    ok(!/Clip 1/.test(s.grokPrompt), "each clip can stand alone in a new chat");
+    ok(s.grokPrompt.includes("Choose natural framing"), "camera is left to the video model");
+    ok(!/Hard cut|Item stationary|front three-quarter/i.test(s.grokPrompt), "no frozen camera grid");
+    ok(!/lift the lid|turning it/i.test(s.grokPrompt), "no manipulation in legacy visuals");
   });
   ok(r.totalSyllables === r.scenes.reduce((a, s) => a + s.syllables, 0) && r.totalDurationSec === r.scenes.reduce((a, s) => a + s.durationSec, 0), "totals computed");
   ok(r.masterSummary.includes("GPT đạo diễn · " + n + " clip Grok · " + (2 * n) + " góc quay"), "master summary header");
@@ -91,7 +96,7 @@ const longDur = parseAndNormalizeDirectorResponse(JSON.stringify({ scenes: [
   { role: "presenter", dialogue: "Ấm có đèn báo hoạt động nhìn rất dễ, với lại thiết kế đế điện rời nên đặt gọn, dùng hằng ngày ở gia đình, văn phòng hay phòng trọ đều tiện. Cho nên là các bác bấm ngay vào giỏ hàng góc trái giúp em nha." },
 ] }), {});
 ok(longDur.scenes[1].durationSec > longDur.scenes[0].durationSec && longDur.scenes[1].durationSec <= 15, "longer dialogue gets more seconds");
-ok(buildCompactGrokScenePrompt({ index: 2, role: "presenter", durationSec: 11, visual: "x", dialogue: "y" }, {}).includes("11s, 2 shots"), "compact builder uses durationSec");
+ok(buildCompactGrokScenePrompt({ index: 2, role: "presenter", durationSec: 11, visual: "x", dialogue: "y" }, {}).includes("11-second vertical 9:16"), "compact builder uses durationSec");
 
 // 3. Fallback from an existing V7 Master Prompt (kettle).
 const kettlePath = path.join(root, "scripts/fixtures/kettle30.txt");
@@ -101,7 +106,7 @@ if (kettle) {
   ok(fb.ok && fb.scenes.length >= 2 && fb.scenes.length <= 3, "fallback derives 2–3 scenes from the kettle prompt");
   ok(fb.totalSyllables === 115, "fallback keeps all 115 spoken syllables (" + fb.totalSyllables + ")");
   fb.scenes.forEach((s) => {
-    ok(words(s.grokPrompt) <= 130, "fallback prompt concise (" + words(s.grokPrompt) + ")");
+    ok(words(s.grokPrompt) <= 260, "fallback prompt stays readable (" + words(s.grokPrompt) + " words)");
     ok(s.durationSec >= 6 && s.durationSec <= 15, "fallback duration 6–15");
     ok(s.includeCharacterPhotos === (s.role === "presenter"), "fallback includeCharacterPhotos follows role");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "fallback has no '" + b + "'");
@@ -117,11 +122,13 @@ ok(/if \(!compactDirector\) promptText = applyVideoQualityRules\(promptText\);/.
 ok(/const fitted = compactDirector \? promptText : fitGrokDuration/.test(grok), "duration fit skipped for compact prompts");
 ok(/if \(msg\.compactDirectorPrompt === true && override\) promptText = beforeCharacterRepair;/.test(grok), "character repair undone for compact prompts");
 ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false/.test(grok), "skipCharacterPhotos still honoured");
+ok(/useProductShots:\s*false/.test(read("src/background.js")), "saved director plan keeps GPT shots");
+ok(!/withClipShots/.test(read("src/panel/state.js")), "panel does not reapply the frozen camera grid");
 
 // 6. v3.7.0 multi-shot Director: 2–4 Grok clips, usually 2 shots per clip, 3–8 shots total, ~3.8–4.2 syl/s.
 {
   const sys2 = buildDirectorPrompts({ title: "Ấm" }, { hasCharacter: true }).input[0].content[0].text;
-  for (const needle of ["GROK CLIPS", "VISUAL SHOTS", "shots", "timeRange", "subject", "actionVi", "hard cut", "3.8-4.2", "55-65 syllables", "75-85 syllables", "85-100 syllables", "105-125 syllables", "20-30%", "70-80%", "vừa xinh vừa tiện", "Southern Vietnamese female", "grokPrompt", "80-130"]) {
+  for (const needle of ["GROK CLIPS", "VISUAL SHOTS", "shots", "timeRange", "subject", "actionVi", "hard cut", "3.8-4.2", "55-65 syllables", "75-85 syllables", "85-100 syllables", "105-125 syllables", "opening shot only", "product alone", "vừa xinh vừa tiện", "Southern Vietnamese female", "grokPrompt", "80-130"]) {
     ok(sys2.includes(needle), "v3.7 system prompt mentions " + needle);
   }
   ok(/2 to 4 separate video generations/.test(sys2) && /usually 2 distinct shots per Grok clip/.test(sys2), "system prompt separates Grok clips from visual shots");
@@ -171,14 +178,13 @@ ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false
     ok(s.durationSec === computeClipDurationSeconds(s.syllables), "clip " + s.index + " duration from computeClipDurationSeconds");
     ok(s.shots[0].startSec === 0 && s.shots[s.shots.length - 1].endSec === s.durationSec, "clip " + s.index + " shots cover the clip");
     ok(s.shots.every((sh) => sh.timeLabel.includes("–") && sh.actionVi && sh.angleEn), "clip " + s.index + " shots have labels + descriptions");
-    ok(s.grokPrompt.startsWith("Vertical 9:16 TikTok video, " + s.durationSec + "s, 2 shots, hard cut."), "clip " + s.index + " prompt header: 2 shots, hard cut");
-    ok(/Hard cut at \d+(?:\.\d+)?s\./.test(s.grokPrompt), "clip " + s.index + " prompt has a hard cut line");
-    for (const sh of s.shots) ok(s.grokPrompt.includes("\n" + sh.timeLabel + ": "), "clip " + s.index + " prompt describes shot " + sh.timeLabel);
-    ok(s.grokPrompt.includes('Southern Vietnamese female voice, no music: "' + s.dialogue + '"'), "clip " + s.index + " keeps one Southern female voice + exact dialogue");
-    ok(words(s.grokPrompt) >= 60 && words(s.grokPrompt) <= 140, "clip " + s.index + " prompt concise (" + words(s.grokPrompt) + ")");
+    ok(s.grokPrompt.startsWith("Create one complete " + s.durationSec + "-second vertical 9:16"), "clip " + s.index + " goal header");
+    ok(!/Hard cut at \d+(?:\.\d+)?s\./.test(s.grokPrompt), "clip " + s.index + " does not choreograph a hard cut");
+    ok(s.grokPrompt.includes("One warm, close Southern Vietnamese female voice") && s.grokPrompt.includes('"' + s.dialogue + '"'), "clip " + s.index + " keeps the Southern voice and exact dialogue");
+    ok(words(s.grokPrompt) >= 60 && words(s.grokPrompt) <= 260, "clip " + s.index + " prompt stays readable (" + words(s.grokPrompt) + " words)");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "clip " + s.index + " prompt has no '" + b + "'");
   });
-  ok(r.scenes[0].shots[0].timeLabel === "0–3s" && r.scenes[0].shots[1].actionVi === "Cận thiết kế & màu sắc", "clip 1 shots: 0–3s hook → close-up design");
+  ok(r.scenes[0].shots[0].timeLabel === "0–3s" && r.scenes[0].shots[1].subject === "product" && !/turns it/.test(r.scenes[0].shots[1].angleEn), "clip 1 shots: 0–3s hook → close-up design");
   ok(r.scenes[0].includeCharacterPhotos === true && r.scenes[2].includeCharacterPhotos === true, "clips with a presenter shot send character photos");
   ok(r.scenes[1].includeCharacterPhotos === false && r.scenes[1].role === "closeup", "product-only clip (GPT said presenter) → includeCharacterPhotos false");
   ok(!/character photo/i.test(r.scenes[1].grokPrompt), "product-only clip prompt does not mention the character photo");
@@ -187,18 +193,18 @@ ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false
   const faceless2 = parseAndNormalizeDirectorResponse(JSON.stringify(plan), { hasCharacter: false });
   ok(faceless2.scenes.every((s) => s.includeCharacterPhotos === false && s.shots.every((sh) => sh.subject !== "presenter")), "no character → no presenter shots");
 
-  // GPT-written grokPrompt is used only when valid (timings, hard cut, dialogue, length).
+  // Even a correctly timed suggestion must not reintroduce risky physical actions.
   const good = JSON.parse(JSON.stringify(plan));
   const d2 = r.scenes[1];
   if (d2.durationSec === 8) {
     good.scenes[1].grokPrompt = "Vertical 9:16 TikTok product video, 8 seconds, 2 shots with one clean hard cut.\nSetting: Bright modern home kitchen counter with soft natural daylight. The product matches the attached product photo, a pastel electric kettle with a detachable base.\n0-4s: Natural hands lift the kettle off its base and tilt it gently, showing how light and easy it is to pour.\nHard cut at 4s.\n4-8s: Macro close-up of the indicator light glowing warmly on the base while the kettle heats, camera slowly pushing in.\nKeep the exact same setting, lighting and exact product appearance from Clip 1.\nAudio: Warm, natural Southern Vietnamese female voice speaking smoothly from start to finish with no background music: \"" + d2.dialogue + "\"";
     const g = parseAndNormalizeDirectorResponse(JSON.stringify(good), {});
-    ok(g.scenes[1].grokPrompt === good.scenes[1].grokPrompt, "valid GPT grokPrompt kept verbatim");
+    ok(!/hands lift|tilt it|glowing warmly/i.test(g.scenes[1].grokPrompt) && g.scenes[1].grokPrompt.includes(d2.dialogue), "replace risky motions while retaining exact dialogue");
     good.scenes[1].grokPrompt = good.scenes[1].grokPrompt.replace("Hard cut at 4s.\n", "");
     ok(parseAndNormalizeDirectorResponse(JSON.stringify(good), {}).scenes[1].grokPrompt !== good.scenes[1].grokPrompt, "GPT grokPrompt without hard cut is rebuilt");
   } else {
     ok(true, "clip 2 duration " + d2.durationSec + "s differs from GPT plan → prompt rebuilt");
-    ok(/Hard cut/.test(d2.grokPrompt), "rebuilt prompt has hard cut");
+    ok(/One warm, close Southern Vietnamese female voice/.test(d2.grokPrompt), "rebuilt prompt keeps the Southern voice");
   }
 
   // Missing shots → synthesized 2-beat metadata; legacy v3.5 scenes get shots for display.
@@ -208,8 +214,8 @@ ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false
   ok(legacy.scenes[2].shots[1].subject === "presenter", "synthesized last clip ends on the presenter CTA");
   const oldSaved = [{ index: 1, role: "presenter", durationSec: 8, dialogue: "a b", grokPrompt: "x", includeCharacterPhotos: true }, { index: 2, role: "closeup", durationSec: 9, dialogue: "c d", grokPrompt: "y", includeCharacterPhotos: false }];
   const up = withClipShots(oldSaved);
-  ok(up.every((s) => s.shots.length === 2 && s.shotCount === 2) && up[1].shots.every((sh) => sh.subject !== "presenter"), "old saved scenes gain 2-beat shot metadata");
-  ok(withClipShots(r.scenes)[0].shots === r.scenes[0].shots, "withClipShots keeps existing shots");
+  ok(directorPlanStats(up).totalShots === 7 && up[1].shots.every(sh => sh.subject === "product"), "saved clips share seven shots with a product-only ending");
+  ok(up.every((s, i) => s.durationSec === oldSaved[i].durationSec && s.dialogue === oldSaved[i].dialogue), "saved clips keep their audio timings and words");
   const one = JSON.parse(JSON.stringify(plan));
   one.scenes[1].shots = [one.scenes[1].shots[0]];
   const oneR = parseAndNormalizeDirectorResponse(JSON.stringify(one), {});
@@ -252,6 +258,6 @@ ok(videoJs.includes("compactDirectorPrompt: true") && videoJs.includes("skipChar
 const bg = read("src/background.js");
 ok(bg.includes('msg.durationMode === "gpt-director" || msg.directorMode === true'), "GENERATE_PACK branches to director mode");
 ok(bg.includes("directorScenes: plan.scenes") && bg.includes("directorRationale: plan.rationale"), "director scenes saved on the project");
-ok(JSON.parse(read("manifest.json")).version === "3.7.0" && JSON.parse(read("package.json")).version === "3.7.0", "version 3.7.0");
+ok(JSON.parse(read("manifest.json")).version === "3.7.1" && JSON.parse(read("package.json")).version === "3.7.1", "version 3.7.1");
 
 console.log("GPT Director scenes passed: " + checks + " checks.");

@@ -30,8 +30,9 @@ export function inspectClipboardPrompt(raw) {
       reason: "Nội dung quá ngắn để là Master Prompt V7 (cần ít nhất 350 ký tự và đủ các mục cấu trúc).",
     };
   }
+  const sections = text.replace(/^[ \t]*#{1,6}[ \t]*\d+\.[ \t]+/gm, "");
   const matchedSections = V7_SECTION_PATTERNS
-    .filter(({ re }) => re.test(text))
+    .filter(({ re }) => re.test(sections))
     .map(({ key }) => key);
 
   const hasOpening = OPENING_PATTERN.test(text);

@@ -671,15 +671,28 @@ export async function fillGrokComposer(payload) {
       if (automatic && (busy() || (!manual && !(await chrome.storage.local.get("webAuto")).webAuto))) {
         return { sent: false, error: "Đã dừng hoặc Grok đang trả lời. Chưa gửi." };
       }
-      // The status reader runs in the same isolated world. A later send replaces
-      // this watch, and a document navigation invalidates it automatically.
+      // Persist the watch. A navigation from the home page into the new chat
+      // clears this isolated world, and sessionStorage is what the waiter restores.
       if (payload.watchId) {
+        const prefix = compact(text).slice(0, 120);
         globalThis.__studioGrokWatch = {
           id: payload.watchId,
-          prefix: compact(text).slice(0, 120),
+          prefix,
+          lockedConversationId: "",
+          observed: false,
+          fileRetries: 0,
           previousButtons: new WeakSet(deepQuery("button, [role='button']")),
           previousVideos: new Set(deepQuery("video").map(v => v.currentSrc || v.src || "").filter(Boolean)),
         };
+        try {
+          sessionStorage.setItem("__studioGrokWatch", JSON.stringify({
+            id: payload.watchId,
+            prefix,
+            lockedConversationId: "",
+            observed: false,
+            fileRetries: 0,
+          }));
+        } catch { /* session storage can be unavailable */ }
       }
       send.click();
       sent = true;

@@ -3,6 +3,8 @@
  */
 
 import { $ } from "./dom.js";
+import { directorAudio } from "../core/grok-product.js";
+import { buildCompactScenesFromMasterPrompt, restoreScenePrompt } from "../core/director-scenes.js";
 import { looksLikeMasterPromptV7 } from "../core/clipboard-prompt.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 
@@ -37,10 +39,10 @@ export function onStateChange(fn) {
 }
 
 export function notifyStateChange() {
-  updateStepperAndChecklist();
   for (const fn of listeners) {
     try { fn(state); } catch (err) { console.error("[Studio UI] listener error:", err); }
   }
+  updateStepperAndChecklist();
 }
 
 export async function sendBg(message) {
@@ -75,8 +77,7 @@ export function switchTab(name) {
 
 export function currentMasterPromptText() {
   const ta = $("textarea-master-prompt");
-  const fromUi = ta ? ta.value.trim() : "";
-  if (fromUi) return fromUi;
+  if (ta) return ta.value.trim();
   const p = state.currentProject;
   return String(
     p?.prompts?.localDraft?.masterPrompt
@@ -93,6 +94,30 @@ export function activeCharacter() {
     return state.characters.find((c) => c.id === p.characterId) || null;
   }
   return state.characters.find((c) => c.isDefault) || state.characters[0] || null;
+}
+
+export function currentDirectorPlan() {
+  const p = state.currentProject;
+  const text = currentMasterPromptText();
+  const hasCharacter = !["hands", "pov", "product"].includes(state.settings.videoStyle)
+    && extractCharacterPhotos(activeCharacter()).length > 0;
+  const audio = directorAudio(text);
+  if (audio) {
+    if (!audio.length || audio.some(c => !c.line || !c.seconds)) return { ok: false, scenes: [] };
+    const scenes = audio.map((c, i) => restoreScenePrompt({
+      ...p?.directorScenes?.[i], index: i + 1, durationSec: c.seconds, dialogue: c.line,
+    }, { hasCharacter, environment: p?.directorEnvironment, totalScenes: audio.length }));
+    return { ok: true, source: "gpt", rationale: p?.directorRationale || "", scenes };
+  }
+  if (!text) return { ok: false, scenes: [] };
+  const fb = buildCompactScenesFromMasterPrompt(text, { hasCharacter });
+  return {
+    ok: !!fb.ok,
+    source: "fallback",
+    scenes: (fb.scenes || []).map((scene) => restoreScenePrompt(scene, {
+      hasCharacter, environment: fb.environment, totalScenes: fb.scenes.length,
+    })),
+  };
 }
 
 export function updateStepperAndChecklist() {

@@ -563,7 +563,11 @@ const PREVIEW_ROLES_10 = ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · C�
 const PREVIEW_ROLES_15 = ["Cảnh 1 · 15s", "Cảnh 2 · 15s"];
 
 function masterBeats(promptText) {
-  const sections = splitSections(String(promptText || ""));
+  const normalized = String(promptText || "")
+    .replace(/^###\s*4\.\s*VIDEO TIMELINE[ \t]*$/gim, "VIDEO STORY")
+    .replace(/^###\s*5\.\s*PHYSICAL REALISM LOCK[ \t]*$/gim, "ESSENTIAL REQUIREMENTS")
+    .replace(/^[ \t]*\*\*(\d[^\n]*seconds?[^\n]*?)\*\*[ \t]*$/gim, "$1");
+  const sections = splitSections(normalized);
   const story = sections.find((s) => s.heading === "VIDEO STORY");
   if (!story) return [];
   return parseStoryBeats(story.lines.join("\n")).beats.filter((b) => b.speech.length);

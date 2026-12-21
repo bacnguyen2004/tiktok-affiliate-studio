@@ -17,19 +17,80 @@ export function inspectGrokVideoStatus({ watchId = "", retryFile = false } = {})
     || "",
   ).replace(/\s+/g, " ").trim();
 
-  const watch = watchId && globalThis.__studioGrokWatch;
-  const page = String(document.body?.innerText || "");
-  if (watchId && (watch?.id !== watchId || !/^https:\/\/(?:www\.)?grok\.com$/i.test(location.origin))) {
-    return { state: "changed", detail: "Tab Grok đã đổi lượt hoặc tải lại. Chưa xác nhận video." };
+  const conversationId = (href) => {
+    const value = String(href || "");
+    const path = value.match(/\/(?:chat|c|conversation)\/([^/?#]+)/i);
+    if (path) return path[1];
+    const query = value.match(/[?&](?:chat|conversation)=([^&#]+)/i);
+    return query ? decodeURIComponent(query[1]) : "";
+  };
+  const persistWatch = (item) => {
+    if (!item?.id) return;
+    try {
+      sessionStorage.setItem("__studioGrokWatch", JSON.stringify({
+        id: item.id,
+        prefix: item.prefix || "",
+        lockedConversationId: item.lockedConversationId || "",
+        observed: !!item.observed,
+        fileRetries: item.fileRetries || 0,
+      }));
+    } catch { /* private mode or a test sandbox */ }
+  };
+  const currentWatch = () => {
+    const live = globalThis.__studioGrokWatch;
+    if (live?.id) return live;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("__studioGrokWatch") || "null");
+      if (!saved?.id) return null;
+      const restored = {
+        id: String(saved.id),
+        prefix: String(saved.prefix || ""),
+        lockedConversationId: String(saved.lockedConversationId || ""),
+        observed: !!saved.observed,
+        fileRetries: Number(saved.fileRetries) || 0,
+        previousButtons: new WeakSet(),
+        previousVideos: new Set(),
+      };
+      globalThis.__studioGrokWatch = restored;
+      return restored;
+    } catch {
+      return null;
+    }
+  };
+
+  let watch = null;
+  if (watchId) {
+    if (!/^https:\/\/(?:www\.)?grok\.com$/i.test(String(location?.origin || ""))) {
+      return { state: "changed", detail: "Tab Grok đã đổi lượt hoặc tải lại. Chưa xác nhận video." };
+    }
+    watch = currentWatch();
+    if (watch && watch.id !== watchId) {
+      return { state: "changed", detail: "Tab Grok đã đổi lượt hoặc tải lại. Chưa xác nhận video." };
+    }
+    const href = String(location?.href || ((location?.pathname || "") + (location?.search || "")));
+    const currentId = conversationId(href);
+    if (watch?.lockedConversationId && currentId && watch.lockedConversationId !== currentId) {
+      return { state: "changed", detail: "Hội thoại Grok đã thay đổi. Đã dừng theo dõi lượt cũ." };
+    }
   }
+  const page = String(document.body?.innerText || "");
   const latestUser = watch && deepQuery('[data-message-author-role="user"]').at(-1);
-  const hasPrompt = watch && String(latestUser?.innerText || page).replace(/\s+/g, "").includes(watch.prefix);
-  if (watch && ((watch.chatUrl && watch.chatUrl !== location.href) || (watch.observed && latestUser && !hasPrompt))) {
+  const promptIn = (value) => !!(watch?.prefix && String(value || "").replace(/\s+/g, "").includes(watch.prefix));
+  // A composer on the previous chat is not this send. Lock a conversation only from its user message.
+  const hasPrompt = promptIn(latestUser?.innerText) || (!latestUser && promptIn(page));
+  if (watch && watch.observed && latestUser && !hasPrompt) {
     return { state: "changed", detail: "Hội thoại Grok đã thay đổi. Đã dừng theo dõi lượt cũ." };
   }
-  if (hasPrompt) watch.observed = true;
-  if (hasPrompt && (/\/(?:chat|c|conversation)\//.test(location.pathname) || /[?&](?:chat|conversation)=/.test(location.search))) {
-    watch.chatUrl = location.href;
+  if (hasPrompt) {
+    const href = String(location?.href || ((location?.pathname || "") + (location?.search || "")));
+    const currentId = conversationId(href);
+    let dirty = !watch.observed;
+    watch.observed = true;
+    if (currentId && !watch.lockedConversationId && promptIn(latestUser?.innerText)) {
+      watch.lockedConversationId = currentId;
+      dirty = true;
+    }
+    if (dirty) persistWatch(watch);
   }
   const afterPrompt = el => !latestUser || !!(latestUser.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
   const bodyText = page.slice(-16000);
@@ -158,6 +219,7 @@ export function inspectGrokVideoStatus({ watchId = "", retryFile = false } = {})
     const retried = retryFile && candidates.length === 1 && (watch.fileRetries || 0) < 2;
     if (retried) {
       watch.fileRetries = (watch.fileRetries || 0) + 1;
+      persistWatch(watch);
       candidates[0].click();
     }
     return { state: "fileError", retried, detail: "Grok báo một số tệp không thể hiển thị." };

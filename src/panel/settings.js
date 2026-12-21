@@ -15,6 +15,7 @@ import {
   readStoredGrokTarget,
   validateGrokUrlInput,
 } from "../core/grok-chat.js";
+import { migrateOpenAIModel, DEFAULT_OPENAI_MODEL } from "../core/openai-model.js";
 
 const SETTINGS_KEYS = [
   "openaiApiKey",
@@ -30,10 +31,12 @@ const SETTINGS_KEYS = [
 ];
 
 export async function loadSettings() {
+  // v3.7.1: one-time upgrade of the legacy saved default (gpt-5.4-mini) to gpt-6.2-sol.
+  try { await migrateOpenAIModel(); } catch (_) { /* storage unavailable */ }
   const stored = await chrome.storage.local.get(SETTINGS_KEYS);
   Object.assign(state.settings, {
     openaiApiKey: String(stored.openaiApiKey || ""),
-    openaiModel: String(stored.openaiModel || "gpt-6.2-sol"),
+    openaiModel: String(stored.openaiModel || DEFAULT_OPENAI_MODEL),
     sendImagesApi: stored.sendImagesApi !== false,
     chatgptProjectUrl: String(stored.chatgptProjectUrl || "https://chatgpt.com/"),
     grokTargetUrl: readStoredGrokTarget(stored),

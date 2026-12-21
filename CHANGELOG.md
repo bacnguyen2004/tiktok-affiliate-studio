@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.7.1 — Trả cảnh và giọng về kiểu cũ, nhận đúng video Grok đã xong (2026-12-21)
+
+- Giữ nguyên lời thoại tiếng Việt của bản GPT đạo diễn. Prompt gửi Grok không còn lưới 7 góc máy đứng yên ("Hard cut", "front three-quarter", "Item stationary"). Mỗi clip còn một mục tiêu hình: Dialogue là nhân vật nói cạnh sản phẩm, Voiceover là sản phẩm một mình trong khi cùng giọng nói tiếp.
+- Giọng trở lại câu miền Nam liền mạch: một giọng nữ miền Nam nói gần, đọc đúng các câu đã viết, giọng không đổi khi cắt cảnh, chỉ lip sync khi thấy miệng, không nhạc nền.
+- Dự án mới lưu đúng góc GPT đã chọn, không ghi đè bằng lưới góc cố định. Dự án đã lưu theo lưới cũ được viết lại prompt khi mở Bước 3 hoặc Bước 4, lời thoại giữ nguyên.
+- Nhận video Grok đã xong không dừng khi Grok chuyển từ trang chủ sang hội thoại mới. Theo dõi được lưu qua lần tải trang, chỉ dừng khi đổi lượt gửi hoặc sang một hội thoại khác. Side Panel đổi trạng thái thành "Video đã xong" khi thấy video, và hiện "Đang tạo video" trong lúc chờ.
+- Thoại chuẩn giọng @linatran121 (Linh Ăn Vặt, bản an toàn TikTok Shop): GPT đạo diễn được thêm luật cấm đọc thông số kiểu tờ rơi ("công suất một ngàn rưỡi oát", "xem chiếc ấm hai lít rưỡi này với em nha"), dịch thông số sang cảm giác dùng thật, kèm ví dụ SAI vs ĐÚNG. Phần cảnh/góc máy/sản phẩm giữ nguyên.
+- Model: thêm src/core/openai-model.js. Nếu model đã lưu còn là mặc định cũ gpt-5.4-mini (hoặc trống/gpt-4o-mini) thì tự nâng lên gpt-6.2-sol đúng một lần (cờ migratedModelTo62Sol); sau đó lựa chọn thủ công trong Cài đặt được giữ nguyên.
+
 ## 3.7.0 — GPT đạo diễn nhiều góc quay: tách clip Grok và góc quay (2026-12-21)
 
 - Bước 3: bỏ hẳn ô chọn "Thời lượng" (6 chế độ) và "Định dạng cảnh". GPT tự đạo diễn là quy trình duy nhất: tự chọn thời lượng (~15–30s), 2–4 clip Grok (~7–10s mỗi clip) và 3–8 góc quay (thường 2 góc mỗi clip, 3–5s mỗi góc). Trong "Tùy chọn nâng cao" chỉ còn "Cách nói giá" và "Bối cảnh". Lựa chọn chế độ cũ đã lưu được tự chuyển về GPT đạo diễn.

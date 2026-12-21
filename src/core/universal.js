@@ -3,7 +3,7 @@ import { speechTarget, speechSeconds, timeSpeech } from "./sales-voice.js";
 import { finishedView, steadyVisual, exteriorOnly, STABLE_SHOT, SHOT_PLANNING } from "./shot-motion.js";
 import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE, SILENT_PRESENTER_RULE } from "./video-quality.js";
 
-const CONVERSATIONAL_VOICE = "One warm, close Southern Vietnamese female voice speaking directly to one customer. Start immediately and deliver the quoted lines once in order as one continuous conversation. Keep the same voice and pace across Dialogue and Voiceover. Let speech flow across every picture cut, including the invitation. Timestamps guide the pictures only. Use natural inflection for emphasis and finish the final word clearly.";
+export const CONVERSATIONAL_VOICE = "One warm, close Southern Vietnamese female voice speaking directly to one customer. Start immediately and deliver the quoted lines once in order as one continuous conversation. Keep the same voice and pace across Dialogue and Voiceover. Let speech flow across every picture cut, including the invitation. Timestamps guide the pictures only. Use natural inflection for emphasis and finish the final word clearly.";
 
 export const HEADINGS = [
   "VIDEO OBJECTIVE", "PRODUCT REFERENCE", "CREATIVE DIRECTION", "CHARACTER", "ENVIRONMENT",

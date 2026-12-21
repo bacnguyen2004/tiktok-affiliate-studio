@@ -1,4 +1,10 @@
-# TikTok Affiliate Studio v3.0.0
+# TikTok Affiliate Studio v3.7.1
+
+## Điểm mới ở v3.7.1
+
+- Lời thoại GPT đạo diễn giữ nguyên. Cảnh gửi Grok trở lại một mục tiêu hình mỗi câu (nhân vật cạnh sản phẩm hoặc sản phẩm một mình), không còn lưới góc máy đứng yên.
+- Giọng gửi Grok trở lại một giọng nữ miền Nam liền mạch, không đổi khi cắt cảnh.
+- Sau khi gửi, Studio tiếp tục chờ khi Grok mở hội thoại mới và báo "Video đã xong" khi video thực sự có trên tab.
 
 Chrome Extension (Manifest V3, không cần bước build) tự động hóa trọn quy trình làm video Affiliate TikTok Shop:
 **1. Sản phẩm → 2. Ảnh & Nhân vật → 3. Master Prompt V7 (OpenAI API / ChatGPT Web / Dán tay) → 4. Grok / Muse Video + Hàng đợi Telegram**.

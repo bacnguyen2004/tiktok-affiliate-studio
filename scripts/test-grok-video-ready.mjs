@@ -18,13 +18,14 @@ function el(tag, props = {}) {
   };
 }
 
-function withDom({ text = "", buttons = [], videos = [], extras = [] }) {
-  const all = [...buttons, ...videos, ...extras];
+function withDom({ text = "", buttons = [], videos = [], extras = [], users = [] }) {
+  const all = [...buttons, ...videos, ...extras, ...users];
   const body = {
     innerText: text,
     querySelectorAll(sel) {
       if (sel === "button, [role='button'], a") return buttons;
       if (sel === "video") return videos;
+      if (sel === '[data-message-author-role="user"]') return users;
       if (sel === "[role='progressbar'], progress") {
         return extras.filter((node) => node.getAttribute?.("role") === "progressbar" || node.tagName === "PROGRESS");
       }
@@ -136,4 +137,47 @@ withDom({text: prompt + "\nYour video", videos: [finished], extras: [
   el("div", {attrs:{role:"progressbar", "aria-valuenow":"5"}, extra:{getClientRects:()=>[]}}),
 ]});
 assert.equal(inspectGrokVideoStatus().state, "ready");
+
+// A lost watch after Grok opens the new chat must keep polling. A different watch or a different conversation still stops.
+function memoryStore() {
+  const store = new Map();
+  return {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  };
+}
+const busyDom = () => withDom({
+  text: "hello prompt\nGenerating video...",
+  buttons: [el("button", { ariaLabel: "Make video", textContent: "Make video", disabled: true })],
+});
+delete globalThis.__studioGrokWatch;
+globalThis.sessionStorage = memoryStore();
+busyDom();
+globalThis.location = { origin: "https://grok.com", href: "https://grok.com/chat/new", pathname: "/chat/new", search: "" };
+assert.equal(inspectGrokVideoStatus({ watchId: "run-1" }).state, "busy");
+globalThis.__studioGrokWatch = { id: "other", prefix: "x", previousVideos: new Set(), previousButtons: new WeakSet() };
+assert.equal(inspectGrokVideoStatus({ watchId: "run-1" }).state, "changed");
+delete globalThis.__studioGrokWatch;
+const storage = memoryStore();
+globalThis.sessionStorage = storage;
+storage.setItem("__studioGrokWatch", JSON.stringify({ id: "run-2", prefix: "helloprompt", lockedConversationId: "", observed: false, fileRetries: 0 }));
+busyDom();
+globalThis.location = { origin: "https://grok.com", href: "https://grok.com/", pathname: "/", search: "" };
+assert.equal(inspectGrokVideoStatus({ watchId: "run-2" }).state, "busy");
+assert.equal(globalThis.__studioGrokWatch.lockedConversationId, "");
+withDom({
+  text: "hello prompt\nGenerating video...",
+  buttons: [el("button", { ariaLabel: "Make video", textContent: "Make video", disabled: true })],
+  users: [{ innerText: "hello prompt" }],
+});
+globalThis.location = { origin: "https://grok.com", href: "https://grok.com/chat/abc", pathname: "/chat/abc", search: "" };
+assert.notEqual(inspectGrokVideoStatus({ watchId: "run-2" }).state, "changed");
+assert.equal(globalThis.__studioGrokWatch.lockedConversationId, "abc");
+globalThis.location = { origin: "https://grok.com", href: "https://grok.com/chat/zzz", pathname: "/chat/zzz", search: "" };
+assert.equal(inspectGrokVideoStatus({ watchId: "run-2" }).state, "changed");
+globalThis.location = { origin: "https://muse.ai", href: "https://muse.ai/", pathname: "/", search: "" };
+assert.equal(inspectGrokVideoStatus({ watchId: "run-2" }).state, "changed");
+assert.match(readFileSync(new URL("../src/content/grok-fill.js", import.meta.url), "utf8"), /sessionStorage\.setItem\("__studioGrokWatch"/);
+assert.match(readFileSync(new URL("../src/panel/video.js", import.meta.url), "utf8"), /GROK_VIDEO_READY/);
 console.log("Grok progress and completion checks passed, including prompt percentages and live previews");

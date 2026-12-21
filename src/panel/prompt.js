@@ -4,11 +4,11 @@
 
 import { $, setBanner, showToast } from "./dom.js";
 import { refreshTenSecondSendLabels, refreshDirectorSendBar } from "./video.js";
-import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter } from "./state.js";
+import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter, currentDirectorPlan, currentMasterPromptText } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes, extractVoiceoverPreview } from "../core/split-scenes.js";
-import { buildCompactScenesFromMasterPrompt, withClipShots, directorPlanStats } from "../core/director-scenes.js";
+import { directorPlanStats } from "../core/director-scenes.js";
 
 /**
  * v3.7.0: the scene/duration mode selector is gone. GPT Director (multi-shot clips) is the single
@@ -36,24 +36,7 @@ export function directorModeSelected() {
   return true;
 }
 
-function projectHasCharacter() {
-  const p = state.currentProject;
-  if (p?.characterDisabled) return false;
-  return extractCharacterPhotos(activeCharacter()).length > 0;
-}
-
-/** Saved GPT director scenes for this project, else compact scenes derived from the current Master Prompt. */
-export function currentDirectorPlan() {
-  const p = state.currentProject;
-  const saved = Array.isArray(p?.directorScenes) ? p.directorScenes.filter((sc) => sc && sc.grokPrompt) : [];
-  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") {
-    return { ok: true, source: "gpt", rationale: p.directorRationale || "", scenes: withClipShots(saved, { hasCharacter: projectHasCharacter() }) };
-  }
-  const text = $("textarea-master-prompt")?.value?.trim() || "";
-  if (!text) return { ok: false, source: "", rationale: "", scenes: [] };
-  const fb = buildCompactScenesFromMasterPrompt(text, { hasCharacter: projectHasCharacter() });
-  return { ok: !!fb.ok, source: "fallback", rationale: "", scenes: fb.scenes || [] };
-}
+export { currentDirectorPlan };
 
 function directorRoleTag(scene) {
   return scene.role === "presenter" && scene.includeCharacterPhotos !== false ? "Nhân vật" : "Cận SP · chỉ gửi ảnh SP";
@@ -110,7 +93,7 @@ function renderDirectorVoicePreview() {
     const p = document.createElement("p");
     p.id = "voice-preview-empty";
     p.className = "muted-xs";
-    p.textContent = "Chưa có kịch bản — bấm Tạo Prompt để GPT tự đạo diễn 2–4 clip Grok (3–8 góc quay).";
+    p.textContent = "Bấm Tạo Prompt để tạo kịch bản với 7 cảnh quay sản phẩm.";
     body.appendChild(p);
     if (badge) { badge.textContent = "0 âm tiết"; badge.className = "chip"; }
     return;
@@ -172,7 +155,7 @@ function renderDirectorDrawer() {
   head.className = "split-scene-head";
   const t = document.createElement("span");
   t.className = "split-scene-title";
-  t.textContent = "Prompt Grok ngắn gọn từng clip — GPT đạo diễn (2 góc quay / clip)";
+  t.textContent = "Prompt Grok cho từng clip";
   const b = document.createElement("span");
   b.className = plan.ok ? "chip chip-accent" : "chip";
   b.textContent = plan.ok ? plan.scenes.length + " clip · " + directorPlanStats(plan.scenes).totalShots + " góc" : "Chưa có";
@@ -290,8 +273,8 @@ export function refreshSplitScenes() {
   refreshSplitSendBars();
   refreshVoiceoverPreview();
   refreshTenSecondSendLabels();
-  if (directorModeSelected()) renderDirectorVoicePreview();
-  else $("split-scenes-box")?.classList.remove("hidden");
+  if (currentMasterPromptText().startsWith("GPT đạo diễn")) renderDirectorVoicePreview();
+
   renderDirectorDrawer();
   refreshDirectorSendBar();
   return r;
@@ -406,7 +389,7 @@ export function refreshVoiceoverPreview() {
 }
 
 async function copyVoiceover() {
-  if (directorModeSelected()) {
+  if (currentMasterPromptText().startsWith("GPT đạo diễn")) {
     renderDirectorVoicePreview();
     if (!lastDirectorVoiceText) { showToast("Chưa có lời thoại để sao chép.", "warning"); return; }
     try { await navigator.clipboard.writeText(lastDirectorVoiceText); showToast("Đã sao chép lời thoại tiếng Việt!", "success"); }
@@ -426,6 +409,7 @@ async function copyVoiceover() {
   }
 }
 
+let renderedDraft;
 function renderPromptFields() {
   const p = state.currentProject;
   const taPrompt = $("textarea-master-prompt");
@@ -433,12 +417,12 @@ function renderPromptFields() {
   const badge = $("prompt-source-badge");
   const draft = p?.prompts?.localDraft || p?.prompts?.videos?.[0] || null;
 
-  if (taPrompt && document.activeElement !== taPrompt) {
-    taPrompt.value = draft?.masterPrompt || p?.prompts?.masterPrompt || "";
-  }
-  if (taCaption && document.activeElement !== taCaption) {
-    taCaption.value = draft?.caption || p?.prompts?.pack?.caption || "";
-  }
+  const text = draft?.masterPrompt || p?.prompts?.masterPrompt || "";
+  const caption = draft?.caption ?? p?.prompts?.pack?.caption ?? "";
+  const switched = !renderedDraft || renderedDraft.id !== p?.productId || renderedDraft.fetchId !== p?.fetchId;
+  if (taPrompt && (switched || renderedDraft.text !== text)) taPrompt.value = text;
+  if (taCaption && (switched || renderedDraft.caption !== caption)) taCaption.value = caption;
+  renderedDraft = { id: p?.productId, fetchId: p?.fetchId, text, caption };
   if (badge) {
     const src = draft?.source || (p?.prompts?.pack ? "api" : "");
     const labels = {
@@ -535,7 +519,6 @@ export function initPromptPanel() {
 
   $("textarea-master-prompt")?.addEventListener("input", () => {
     notifyStateChange();
-    refreshSplitScenes();
   });
 
   // v3.7.0: legacy stored mode choices are normalized to GPT Director (multi-shot clips).

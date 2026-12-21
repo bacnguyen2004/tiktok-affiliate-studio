@@ -195,21 +195,10 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     const latest = await getProject(project.productId);
     if (latest && latest.fetchId === project.fetchId) {
       const ready = webDraft ? fill.sent : fill.filled && fill.allFilesReady;
+      // A render may use one clip or a new camera plan. Preserve the approved draft.
       await setProjectStatus(project.productId, ready ? ProjectStatus.GROK_PREPARED : latest.status, {
-        selectedImages: packed.sourceUrls,
-        product: { ...latest.product, selectedImages: packed.sourceUrls },
         grokSubmittedAt: fill.sent ? new Date().toISOString() : (latest.grokSubmittedAt || null),
         grokTabId: grokTabId || latest.grokTabId || 0,
-        prompts: {
-          ...(latest.prompts || {}),
-          ...(grokCharacterUrls.length && pack ? { pack: { ...pack, format: "hybrid" } } : {}),
-          localDraft: {
-            ...(latest.prompts?.localDraft || {}),
-            masterPrompt: promptText,
-            caption: msg.caption || latest.prompts?.localDraft?.caption || pack?.caption || "",
-            source: latest.prompts?.localDraft?.source || "panel",
-          },
-        },
       });
     }
 
@@ -254,7 +243,20 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     try {
       const result = await fillGrokForProject(msg);
       if (!msg.automatic && result.fill?.sent && result.watchId) {
-        void waitForGrokVideoReady({ tabId: result.tabId, watchId: result.watchId, log })
+        const tellPanel = (ok, detail) => {
+          chrome.runtime.sendMessage({
+            type: ok ? "GROK_VIDEO_READY" : "GROK_VIDEO_STATUS",
+            productId: msg.productId,
+            ok: !!ok,
+            detail: detail || "",
+          }).catch(() => {});
+        };
+        void waitForGrokVideoReady({
+          tabId: result.tabId,
+          watchId: result.watchId,
+          log,
+          onProgress: (detail) => tellPanel(false, detail),
+        })
           .then(async (wait) => {
             log(`[grok] ${msg.productId} ${wait.ok ? wait.detail : wait.error}`, wait.ok ? "success" : "warn");
             if (wait.ok) {
@@ -262,6 +264,7 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
                 videoReadyAt: new Date().toISOString(),
               }).catch(() => {});
             }
+            tellPanel(wait.ok, wait.ok ? (wait.detail || "Video Grok đã sẵn sàng.") : (wait.error || "Chưa xác nhận video Grok xong."));
           })
           .catch((error) => log(`[grok] ${error.message}`, "error"));
       }

@@ -3,13 +3,31 @@
  */
 
 import { $, esc, setBanner, showToast } from "./dom.js";
-import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange } from "./state.js";
+import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange, currentDirectorPlan } from "./state.js";
 import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
-import { buildCompactScenesFromMasterPrompt, withClipShots, directorPlanStats } from "../core/director-scenes.js";
+import { buildGrokProductPrompt } from "../core/grok-product.js";
+import { directorPlanStats } from "../core/director-scenes.js";
+
+function fullVideoRequest() {
+  const p = state.currentProject;
+  const characterDataUrls = ["hands", "product", "pov"].includes(state.settings.videoStyle)
+    ? [] : extractCharacterPhotos(activeCharacter());
+  const variant = p?.product?.skus?.[state.selectedSkuIndex]?.name || p?.prompts?.localDraft?.selectedSkuName;
+  const prompt = buildGrokProductPrompt(currentMasterPromptText(), {
+    productName: p?.product?.title,
+    variant,
+    hasCharacter: characterDataUrls.length > 0,
+    environment: p?.directorEnvironment || state.settings.environment,
+  });
+  return { prompt, characterDataUrls };
+}
 
 function renderVideoPanel() {
+  const { prompt, characterDataUrls } = fullVideoRequest();
+  $("grok-full-text").value = prompt || "";
+  $("grok-full-preview").classList.toggle("hidden", !prompt);
   const p = state.currentProject;
   const strip = $("grok-image-strip");
   const badge = $("video-state-badge");
@@ -32,8 +50,7 @@ function renderVideoPanel() {
 
   if (strip) {
     const imgs = p?.selectedImages || [];
-    const char = activeCharacter();
-    const charImgs = extractCharacterPhotos(char);
+    const charImgs = characterDataUrls;
     if (!imgs.length && !charImgs.length) {
       strip.innerHTML = '<span class="muted-xs">Chưa có ảnh nào được chọn. Quay lại Bước 2 để chọn ảnh.</span>';
     } else {
@@ -55,9 +72,42 @@ function showGrokResult(title, detail, tone = "info") {
 }
 
 export function initVideoPanel() {
+  chrome.runtime.onMessage.addListener((message) => {
+    if (!message || (message.type !== "GROK_VIDEO_READY" && message.type !== "GROK_VIDEO_STATUS")) return;
+    const current = state.currentProject;
+    if (!current || message.productId !== current.productId) return;
+    if (message.ok) {
+      current.status = "VIDEO_READY";
+      const listed = state.projects?.find((item) => item.productId === message.productId);
+      if (listed) listed.status = "VIDEO_READY";
+      notifyStateChange();
+      showGrokResult("Video Grok đã xong", message.detail || "Đã thấy video trên Grok.", "success");
+      showToast("Video Grok đã xong.", "success");
+      return;
+    }
+    if (!message.detail || current.status === "VIDEO_READY") return;
+    const badge = $("video-state-badge");
+    if (badge) {
+      badge.textContent = "Đang tạo video";
+      badge.className = "chip chip-accent";
+    }
+    showGrokResult("Grok đang tạo video", message.detail, "info");
+  });
+
   onStateChange(() => {
     refreshDirectorSendBar();
     renderVideoPanel();
+  });
+
+  $("btn-copy-grok-full").addEventListener("click", async () => {
+    const field = $("grok-full-text");
+    try {
+      await navigator.clipboard.writeText(field.value);
+      showToast("Đã sao chép prompt Grok.", "success");
+    } catch {
+      field.select();
+      setBanner("Nhấn Ctrl+C để sao chép prompt đã chọn.", "warning");
+    }
   });
 
   $("btn-send-grok")?.addEventListener("click", async () => {
@@ -77,8 +127,11 @@ export function initVideoPanel() {
       return;
     }
 
-    const char = activeCharacter();
-    const characterDataUrls = extractCharacterPhotos(char);
+    const { prompt, characterDataUrls } = fullVideoRequest();
+    if (!prompt && masterPrompt.startsWith("GPT đạo diễn")) {
+      setBanner("Thiếu dòng Audio hoặc số giây của clip. Kiểm tra lại kịch bản ở Bước 3.", "warning");
+      return;
+    }
     const btn = $("btn-send-grok");
     if (btn) btn.disabled = true;
     setBanner(`Đang đóng gói ${selectedImages.length} ảnh SP${characterDataUrls.length ? ` + ${characterDataUrls.length} ảnh NV` : ""} và đưa sang Grok / Muse...`, "info");
@@ -89,6 +142,9 @@ export function initVideoPanel() {
         productId: p.productId,
         fetchId: p.fetchId,
         masterPrompt,
+        promptOverride: prompt || "",
+        compactDirectorPrompt: !!prompt,
+        skipCharacterPhotos: !characterDataUrls.length,
         caption: $("textarea-caption")?.value?.trim() || "",
         sourceImageUrls: selectedImages,
         characterDataUrls,
@@ -293,17 +349,6 @@ function directorModeOn() {
   return true;
 }
 
-function directorPlanForVideo() {
-  const p = state.currentProject;
-  const saved = Array.isArray(p?.directorScenes) ? p.directorScenes.filter((sc) => sc && sc.grokPrompt) : [];
-  if (saved.length >= 2 && p?.prompts?.localDraft?.source === "gpt_director") return { ok: true, scenes: withClipShots(saved), source: "gpt" };
-  const masterPrompt = currentMasterPromptText();
-  if (!masterPrompt) return { ok: false, scenes: [] };
-  const hasCharacter = !p?.characterDisabled && extractCharacterPhotos(activeCharacter()).length > 0;
-  const fb = buildCompactScenesFromMasterPrompt(masterPrompt, { hasCharacter });
-  return { ok: !!fb.ok, scenes: fb.scenes || [], source: "fallback" };
-}
-
 export function refreshDirectorSendBar() {
   const bar = $("grok-director-scene-bar");
   const note = $("grok-director-send-note");
@@ -313,7 +358,8 @@ export function refreshDirectorSendBar() {
   note?.classList.toggle("hidden", !on);
   if (!on) return;
   for (const id of ["grok-split-send-bar", "grok-split-send-note", "grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.add("hidden");
-  const plan = directorPlanForVideo();
+  const plan = currentDirectorPlan();
+  $("grok-individual-clips").classList.toggle("hidden", !plan.ok);
   bar.textContent = "";
   if (!plan.ok || !plan.scenes.length) {
     const empty = document.createElement("p");
@@ -337,7 +383,7 @@ export function refreshDirectorSendBar() {
   if (note) {
     const st = directorPlanStats(plan.scenes);
     const secs = plan.scenes.map((sc) => sc.durationSec + "s");
-    note.textContent = "GPT tự đạo diễn: " + st.clipCount + " clip Grok · " + st.totalShots + " góc quay, mỗi clip là 1 prompt ngắn (2 góc quay, 1 cú cắt cảnh) gửi riêng. Tổng ~"
+    note.textContent = st.clipCount + " clip Grok · " + st.totalShots + " cảnh quay trong "
       + st.totalDurationSec + "s (" + secs.join(" + ") + "). Clip chỉ có sản phẩm không gửi ảnh nhân vật.";
   }
 }
@@ -353,7 +399,7 @@ async function sendDirectorSceneToGrok(index, btn) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
   }
-  const plan = directorPlanForVideo();
+  const plan = currentDirectorPlan();
   const scene = plan.scenes.find((sc) => sc.index === index);
   if (!scene?.grokPrompt) {
     setBanner("Chưa có prompt đạo diễn cho Clip " + index + ".", "warning");

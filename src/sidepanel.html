@@ -194,7 +194,7 @@
             <span id="prompt-source-badge" class="chip">Chưa có</span>
           </div>
 
-          <p class="muted-xs director-auto-hint" id="director-auto-hint">GPT tự đạo diễn toàn bộ: tự chọn thời lượng (~15–30s), 2–4 clip Grok (~7–10s mỗi clip), mỗi clip 2 góc quay (3–5s) → tổng 3–8 góc quay, nhịp thoại nhanh ~3,8–4,2 âm tiết/giây.</p>
+          <p class="muted-xs director-auto-hint" id="director-auto-hint">GPT tự chọn thời lượng khoảng 15–30 giây theo lời thoại. Grok dùng 7 cảnh quay sản phẩm. Nhân vật nếu có chỉ xuất hiện ở cảnh mở đầu.</p>
             <details id="details-prompt-advanced" class="prompt-advanced">
               <summary>Tùy chọn nâng cao</summary>
               <div class="grid-2">
@@ -327,16 +327,25 @@
             <div id="grok-image-strip" class="thumb-strip"></div>
           </div>
 
+          <p class="muted-xs">Giữ nguyên lời thoại. Sản phẩm đứng yên, tay ngoài khung hình. Chọn ảnh cùng một mẫu ở Bước 2, ưu tiên ảnh rõ toàn bộ sản phẩm đầu tiên.</p>
+          <details class="space-top" id="grok-full-preview">
+            <summary>Xem prompt Grok cho cả video</summary>
+            <textarea id="grok-full-text" rows="9" readonly aria-label="Prompt Grok cho cả video"></textarea>
+            <button id="btn-copy-grok-full" type="button" class="btn btn-secondary btn-sm">Sao chép prompt Grok</button>
+          </details>
           <div class="btn-row space-top">
-            <button id="btn-send-grok" class="btn btn-primary btn-block">Đưa vào chat Grok / Muse</button>
+            <button id="btn-send-grok" class="btn btn-primary btn-block">Đưa cả video vào Grok / Muse</button>
           </div>
           <div id="grok-split-send-bar" class="split-send-bar space-top-sm">
             <button id="btn-send-grok-scene1" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (15s) → Grok</button>
             <button id="btn-send-grok-scene2" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (15s) → Grok</button>
           </div>
           <p id="grok-split-send-note" class="muted-xs split-send-note">Chế độ 2 cảnh × 15s: gửi từng cảnh, mỗi cảnh là 1 cú máy 15 giây liên tục.</p>
+          <details id="grok-individual-clips" class="space-top">
+            <summary>Gửi riêng từng clip (tuỳ chọn)</summary>
           <div id="grok-director-scene-bar" class="split-send-bar split-send-bar-director space-top-sm hidden"></div>
-          <p id="grok-director-send-note" class="muted-xs split-send-note hidden">GPT tự đạo diễn: gửi từng clip Grok, mỗi clip là 1 prompt ngắn có 2 góc quay và 1 cú cắt cảnh.</p>
+          <p id="grok-director-send-note" class="muted-xs split-send-note hidden">Các clip giữ nguyên thứ tự lời thoại và góc quay của cả video.</p>
+          </details>
           <div id="grok-split3-send-bar" class="split-send-bar split-send-bar-3 space-top-sm hidden">
             <button id="btn-send-grok-scene1-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (10s · Hook) → Grok</button>
             <button id="btn-send-grok-scene2-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (10s · Cận SP) → Grok</button>
