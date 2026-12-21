@@ -33,7 +33,7 @@ export async function loadSettings() {
   const stored = await chrome.storage.local.get(SETTINGS_KEYS);
   Object.assign(state.settings, {
     openaiApiKey: String(stored.openaiApiKey || ""),
-    openaiModel: String(stored.openaiModel || "gpt-5.4-mini"),
+    openaiModel: String(stored.openaiModel || "gpt-6.2-sol"),
     sendImagesApi: stored.sendImagesApi !== false,
     chatgptProjectUrl: String(stored.chatgptProjectUrl || "https://chatgpt.com/"),
     grokTargetUrl: readStoredGrokTarget(stored),
@@ -107,7 +107,7 @@ export function initSettingsPanel() {
     }
     const next = {
       openaiApiKey: $("input-openai-key")?.value?.trim() || "",
-      openaiModel: $("select-openai-model")?.value || "gpt-5.4-mini",
+      openaiModel: $("select-openai-model")?.value || "gpt-6.2-sol",
       sendImagesApi: !!$("chk-send-images-api")?.checked,
       chatgptProjectUrl: $("input-chatgpt-url")?.value?.trim() || "https://chatgpt.com/",
       grokTargetUrl: grokUrlCheck.url,

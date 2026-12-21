@@ -14,7 +14,7 @@ export const state = {
   telegram: null,
   settings: {
     openaiApiKey: "",
-    openaiModel: "gpt-5.4-mini",
+    openaiModel: "gpt-6.2-sol",
     sendImagesApi: true,
     chatgptProjectUrl: "https://chatgpt.com/",
     grokTargetUrl: "https://grok.com/",
