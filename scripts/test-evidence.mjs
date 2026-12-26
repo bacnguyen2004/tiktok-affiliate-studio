@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { salesEvidence } from "../src/core/sales-evidence.js";
+import { salesEvidence, featureRole } from "../src/core/sales-evidence.js";
 import { buildProductAnalysis } from "../src/core/gpt-web.js";
 import { buildNarrationRequest, buildDirectorRequest, prepareNarration, resolvePriceMode } from "../src/core/content-engine.js";
 
@@ -19,6 +19,7 @@ const evidence = salesEvidence(product, packet.selectedSku);
 assert.equal(packet.price.spokenPhrase, "chưa tới tám ngàn");
 assert.equal(packet.product.salesLine, "hơn năm ngàn lượt bán");
 assert.deepEqual(packet.product.points, evidence.points);
+assert.ok(Array.isArray(packet.product.mainPoints) && Array.isArray(packet.product.sidePoints));
 assert.equal(evidence.lidConflict, true);
 assert.match(packet.product.cautions[0], /nắp kính và nắp inox/);
 assert.match(evidence.points[0].text, /nấu lẩu, canh, súp, xào.*5-6 người/);
@@ -84,4 +85,26 @@ const director = packetOf(buildDirectorRequest(context, safe));
 assert.deepEqual(director.product.points, evidence.points);
 assert.deepEqual(director.lockedLines.map(({dialogue}) => dialogue), safe.voiceOptions[safe.voiceChoice]);
 assert.equal(director.scripts, undefined);
+
+assert.equal(featureRole("Có móc treo và dây treo tiện móc balo"), "side");
+assert.equal(featureRole("Đèn pin siêu sáng COB sạc USB-C"), "main");
+assert.equal(featureRole("Nam châm đáy hít sắt"), "side");
+const light = {
+  title: "Đèn pin siêu sáng COB sạc USB",
+  priceDisplay: "₫99.000",
+  skus: [{ name: "Đen", price: "₫99.000", priceSource: "sku" }],
+  descriptionRaw: "Chiếu xa mạnh, đèn COB hông sáng đều. Sạc cổng USB-C. Có dây treo tiện móc balo. Nam châm đáy hít được sắt.",
+};
+const lightEv = salesEvidence(light);
+assert.ok(lightEv.points.some((p) => p.role === "side" && /dây treo|nam châm/i.test(p.text)));
+assert.ok(lightEv.points.some((p) => (p.role || "main") === "main" && /COB|USB|chiếu/i.test(p.text)));
+const lightReq = buildNarrationRequest({ product: light, settings: { duration: 30, priceMode: "auto" } });
+const lightPack = packetOf(lightReq);
+assert.ok(lightPack.product.sidePoints.some((p) => /dây treo|nam châm/i.test(p.text)));
+assert.ok(lightPack.product.mainPoints.some((p) => /COB|USB|chiếu/i.test(p.text)));
+assert.match(JSON.stringify(lightReq), /tính năng phụ/);
+const lightWeb = buildProductAnalysis({ product: light });
+assert.match(lightWeb, /Tính năng phụ/);
+assert.match(lightWeb, /Điểm chính/);
+
 console.log("Ranked evidence, conflicting lids, late facts, SKU checks and three script choices passed");

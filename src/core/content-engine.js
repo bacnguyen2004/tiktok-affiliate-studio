@@ -1,14 +1,16 @@
 /** Product card → structured video pack → Master Prompt. No network. */
-import { hasCreativeSections, renderCreative } from "./creative-freedom.js";
+import { CREATIVE_BRIEF, hasCreativeSections, renderCreative } from "./creative-freedom.js";
 import { DIRECTION, GOAL_DIRECTION, PRESENTER_GOALS, composeVisual, planCutaways, universalPack, renderUniversal, universalSections } from "./universal.js";
 import { finishedView } from "./shot-motion.js";
-import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, V314_STABILITY_RULES, LEGACY_MULTI_SHOT_RULE_V313, SILENT_PRESENTER_RULE, SINGLE_SHOT_RULE, NO_MICRO_DETAIL_RULE } from "./video-quality.js";
+import { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, V314_STABILITY_RULES, LEGACY_MULTI_SHOT_RULE_V313, SILENT_PRESENTER_RULE, SINGLE_SHOT_RULE, NO_MICRO_DETAIL_RULE, SPEECH_FILL_RULE, GROK_15S_PACE_RULE, upgradeProductUnitLock } from "./video-quality.js";
 
 export { PRESENTER_PRESENCE_RULE, HANDS_PRESENCE_RULE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE };
 
-import { bundleUnitLine, pricePhrase, pickPriceLine, soldPhrase, vndAmount } from "./voice-price.js";
+import { bundleUnitLine, pricePhrase, pickPriceLine, pickSpokenPriceStyle, variedPriceInstruction, soldPhrase, vndAmount, recentPriceFamilies } from "./voice-price.js";
+import { detectPack, comboPriceInstruction, comboMissingNote } from "./combo-pack.js";
+import { detectProductSize, sizeInstruction, sizePacket, sizeMissingNote } from "./product-size.js";
 import { OPENINGS, openingFor, invitationLength, narrationRisk, swapOpening, countSpeech, speechSeconds, timeSpeech, FLEXIBLE_LENGTH, writerInstructions, speechRange, speechTarget, splitVoice, sealSpeechLines, syncSpeech, voiceFeedback, speechSentences, priceHookGuide, priceHookStyleFor, pickVoiceVariety, withCartLine, obviousHandling, nakedSpec } from "./sales-voice.js";
-import { careEvidence, cleanTitle, compositionFacts, mentionedPoints, salesEvidence, writerEvidence } from "./sales-evidence.js";
+import { careEvidence, cleanTitle, compositionFacts, mentionedPoints, salesEvidence, writerEvidence, splitFeaturePoints } from "./sales-evidence.js";
 
 export const DEFAULT_GPT_MODEL = "gpt-6.2-sol";
 
@@ -105,11 +107,14 @@ function listingCard(product) {
 export function productCard(product, selectedSku = "", evidence = salesEvidence(product, selectedSku)) {
   const card = listingCard(product);
   const name = cleanTitle(card.name).split(/\.\s+/)[0] || card.name;
+  const { mainPoints, sidePoints } = splitFeaturePoints(evidence.titleFacts, evidence.points);
   return {
     ...card,
     name: evidence.lidConflict ? name.replace(/nắp (?:bằng )?(?:inox|kính)(?: cường lực)?/giu, "nắp") : name,
     voiceLines: evidence.titleFacts,
     points: evidence.points,
+    mainPoints,
+    sidePoints,
     cautions: evidence.cautions,
   };
 }
@@ -241,6 +246,9 @@ function isSalesCount(text, index, whole) {
 const MEASURE_TAIL = /^(?:\s+(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười)\s+trăm|\s+rưỡi|\s+phẩy\s+(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|\d+))+/iu;
 const MEASURE_UNIT = /^(?:ml|mililit|mililít|lít|lit|gam|gram|kg|cm|mm|mét|phân|inch|watt|oát|oat|w|độ|cái|chiếc|gói|tờ|lớp|tháng|năm)(?![\p{L}\d])/iu;
 
+// A spoken size can start with the same cue as an approximate price ("cỡ ba mươi").
+const SIZE_SUFFIX = new RegExp(String.raw`^(?:(?:nhân|x|×)\s*(?:${NUMBER_GROUP}|\d+)\s*)?(?:xen\s*ti\s*mét|mi\s*li\s*mét|cm|mm|mét|phân|inch)(?![\p{L}\d])`, "iu");
+
 function isMeasure(text, index, whole) {
   const after = text.slice(index + whole.length).replace(MEASURE_TAIL, "").trimStart();
   if (MEASURE_UNIT.test(after)) return true;
@@ -251,29 +259,139 @@ function isMeasure(text, index, whole) {
 function spokenPriceMentions(text) {
   const source = String(text || "");
   const found = [];
-  const add = (amount, index) => {
+  const spans = [];
+  const add = (amount, index, end) => {
     if (!amount) return;
-    const prefix = source.slice(Math.max(0, index - 28), index).toLowerCase();
+    const prefix = source.slice(Math.max(0, index - 40), index).toLowerCase();
     const below = /(?:chưa\s+tới|chưa\s+đến|chưa\s+đầy|không\s+tới|dưới)\s*$/i.test(prefix);
-    const above = /(?:hơn|trên)\s*$/i.test(prefix);
-    const approximate = /(?:tầm|khoảng|cỡ|gần|sát|loanh quanh)\s*$/i.test(prefix);
-    found.push({ amount, kind: below ? "below" : above ? "above" : approximate ? "approximate" : "exact" });
+    const above = /(?:hơn|trên|nhỉnh)\s*$/i.test(prefix);
+    const near = /(?:gần|sát)\s*$/i.test(prefix);
+    const around = /loanh\s+quanh\s*$/i.test(prefix);
+    const approximate = /(?:tầm|khoảng|cỡ|chỉ\s+độ|mới\s+có\s+tầm)\s*$/i.test(prefix);
+    const kind = below ? "below" : above ? "above" : near ? "near" : around ? "around" : approximate ? "approximate" : "exact";
+    found.push({ amount, kind });
+    spans.push([index, end ?? index]);
   };
   for (const match of source.matchAll(SPEECH_AMOUNT)) {
     if (!match[0] || isSalesCount(source, match.index, match[0]) || isMeasure(source, match.index, match[0])) continue;
     const amount = amountFromWords(match[1]) * 1_000_000 + amountFromWords(match[2]) * 1000 + amountFromWords(match[3]);
-    add(amount, match.index);
+    add(amount, match.index, match.index + match[0].length);
+  }
+  for (const hit of colloquialPrices(source)) {
+    const whole = source.slice(hit.index, hit.end);
+    if (spans.some(([start, end]) => hit.index < end && hit.end > start)) continue;
+    if (SIZE_SUFFIX.test(source.slice(hit.end).trimStart())) continue;
+    if (isSalesCount(source, hit.index, whole) || isMeasure(source, hit.index, whole)) continue;
+    add(hit.amount, hit.index, hit.end);
   }
   for (const match of source.matchAll(/₫\s*[\d.]+|[\d.]+\s*(?:₫|đồng|vnđ|vnd)/gi)) {
     const digits = match[0].replace(/[^\d]/g, "");
-    if (digits) add(Number(digits), match.index);
+    if (digits) add(Number(digits), match.index, match.index + match[0].length);
   }
   for (const match of source.matchAll(/\bgiá\s*([\d][\d.,]*)/gi)) {
     if (/^\s*(?:k\b|ngàn|nghìn|triệu|đồng)/iu.test(source.slice(match.index + match[0].length))) continue;
     const digits = match[1].replace(/[^\d]/g, "");
-    if (digits) add(Number(digits), match.index);
+    if (digits) add(Number(digits), match.index, match.index + match[0].length);
   }
   return found;
+}
+
+const PRICE_CUE = /(?<![\p{L}\p{N}])(?:chưa\s+tới|chưa\s+đến|chưa\s+đầy|không\s+tới|dưới|chỉ\s+độ|mới\s+có\s+tầm(?:\s+hơn)?|loanh\s+quanh|nhỉnh|tầm|khoảng|cỡ|gần|sát|hơn|trên)(?=\s)/giu;
+const COLLOQUIAL_WORD = /^(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|mười|trăm|mươi|linh|lẻ|rưỡi|cành|triệu|mấy)$/u;
+
+function colloquialTens(tokens) {
+  if (tokens.length === 1 && tokens[0] === "rưỡi") return 50;
+  if (tokens[0] === "linh" || tokens[0] === "lẻ") {
+    return tokens.length === 2 && Object.hasOwn(ONES, tokens[1]) ? ONES[tokens[1]] : null;
+  }
+  if (tokens[0] === "mười") {
+    if (tokens.length === 1) return 10;
+    if (tokens.length === 2 && (tokens[1] === "lăm" || Object.hasOwn(ONES, tokens[1]))) {
+      return 10 + (tokens[1] === "lăm" ? 5 : ONES[tokens[1]]);
+    }
+    return null;
+  }
+  if (tokens.length >= 2 && tokens[1] === "mươi" && Object.hasOwn(ONES, tokens[0])) {
+    const base = ONES[tokens[0]] * 10;
+    if (tokens.length === 2) return base;
+    if (tokens.length === 3 && (Object.hasOwn(ONES, tokens[2]) || tokens[2] === "lăm")) {
+      return base + (tokens[2] === "lăm" ? 5 : ONES[tokens[2]]);
+    }
+    return null;
+  }
+  if (tokens.length === 1 && Object.hasOwn(ONES, tokens[0])) return ONES[tokens[0]] * 10;
+  return null;
+}
+
+function colloquialVnd(tokens) {
+  const words = tokens.join(" ");
+  if (words === "một cành") return 100_000;
+  if (words === "cành rưỡi") return 150_000;
+  if (!tokens.some((token) => token === "mươi" || token === "mười" || token === "trăm" || token === "triệu" || token === "cành")) return 0;
+  let i = 0;
+  let million = 0;
+  if (tokens[i + 1] === "triệu" && Object.hasOwn(ONES, tokens[i])) {
+    million = ONES[tokens[i]] * 1_000_000;
+    i += 2;
+    if (tokens[i] === "rưỡi" && tokens.length === i + 1) return million + 500_000;
+  }
+  let hundred = 0;
+  if (tokens[i] === "một" && tokens[i + 1] === "trăm") { hundred = 100; i += 2; }
+  else if (tokens[i] === "trăm") { hundred = 100; i += 1; }
+  else if (Object.hasOwn(ONES, tokens[i]) && tokens[i + 1] === "trăm") { hundred = ONES[tokens[i]] * 100; i += 2; }
+  const rest = tokens.slice(i);
+  const tens = rest.length ? colloquialTens(rest) : 0;
+  if (rest.length && tens == null) return 0;
+  if (million || hundred) return million + (hundred + (tens || 0)) * 1000;
+  return tens ? tens * 1000 : 0;
+}
+
+function colloquialPrices(source) {
+  const hits = [];
+  for (const cue of source.matchAll(PRICE_CUE)) {
+    let pos = cue.index + cue[0].length;
+    while (pos < source.length && /\s/.test(source[pos])) pos += 1;
+    const start = pos;
+    const tokens = [];
+    while (pos < source.length && tokens.length < 6) {
+      const word = source.slice(pos).match(/^[\p{L}\p{N}]+/u);
+      if (!word || !COLLOQUIAL_WORD.test(word[0].toLowerCase())) break;
+      const token = word[0].toLowerCase();
+      const next = source.slice(pos + word[0].length).match(/^\s+([\p{L}\p{N}]+)/u);
+      if ((token === "một" || token === "chút") && next && next[1].toLowerCase() === "xíu") break;
+      tokens.push(token);
+      pos += word[0].length;
+      const gap = source.slice(pos).match(/^\s+/u);
+      if (!gap) break;
+      const peek = source.slice(pos + gap[0].length).match(/^[\p{L}\p{N}]+/u);
+      if (!peek || !COLLOQUIAL_WORD.test(peek[0].toLowerCase())) break;
+      if ((token === "một" || token === "chút") && peek[0].toLowerCase() === "xíu") break;
+      pos += gap[0].length;
+    }
+    if (!tokens.length) continue;
+    if (/^(?:nghìn|ngàn|k|đồng|vnđ|vnd)\b/iu.test(source.slice(pos).trimStart())) continue;
+    if (tokens[tokens.length - 1] === "mấy") tokens.pop();
+    const amount = colloquialVnd(tokens);
+    if (amount) hits.push({ amount, index: start, end: pos });
+  }
+  return hits;
+}
+
+function vagueCheapClaim(text, real) {
+  const src = String(text || "");
+  if (/\bmấy\s*k\b/iu.test(src)) return true;
+  for (const match of src.matchAll(/vài\s*(?:nghìn|ngàn|k)\b/giu)) {
+    const after = src.slice(match.index + match[0].length).trimStart();
+    if (/^(?:cái|chiếc|lần|lượt|người|hôm|ngày|bộ|cặp|xâu|sợi|con|gói)\b/iu.test(after)) continue;
+    return true;
+  }
+  if (real < 100_000) return false;
+  for (const match of src.matchAll(/mấy\s*chục/giu)) {
+    const after = src.slice(match.index + match[0].length).trimStart();
+    if (/^(?:cái|chiếc|lần|xâu|sợi|bông|dây|phân|cm|mét|hôm|ngày|người|bộ|cặp|con|gói|túi)\b/iu.test(after)) continue;
+    return true;
+  }
+  return false;
 }
 
 // If the model reads out the exact amount anyway, substitute only a verified price.
@@ -347,12 +465,17 @@ export function spokenPriceAmounts(text) {
 }
 
 function truthfulPriceMention(mention, real) {
-  if (!real) return false;
+  if (!real || !mention?.amount) return false;
   if (mention.amount === real) return true;
   if (mention.kind === "below") return real < mention.amount;
   if (mention.kind === "above") return real > mention.amount;
-  if (mention.kind === "approximate") return mention.amount >= real && mention.amount * 100 <= real * 106;
-  return real === mention.amount;
+  if (mention.kind === "near") return mention.amount > real && (mention.amount - real) * 100 <= real * 8;
+  if (mention.kind === "around") {
+    return (real >= mention.amount && real < mention.amount + 10_000)
+      || Math.abs(mention.amount - real) * 100 <= real * 6;
+  }
+  if (mention.kind === "approximate") return Math.abs(mention.amount - real) * 100 <= real * 6;
+  return false;
 }
 
 function priceValue(shown) {
@@ -393,14 +516,13 @@ const V7_SCHEMA = strictObject({
   }),
 });
 
-// Only the writer sees these optional lines. Grok always receives one finished take.
-const SHORT_SCHEMA = strictObject({
-  ...V7_SCHEMA.properties,
-  extraDetail: strictObject(Object.fromEntries(REQUEST_VOICES.map(key => [key, strField()]))),
-});
-
 const LONG_SCHEMA = strictObject({
   ...V7_SCHEMA.properties,
+  direction: strictObject({
+    ...V7_SCHEMA.properties.direction.properties,
+    referencePhotos: { type: "array", maxItems: 3, items: { type: "integer", minimum: 1, maximum: 8 } },
+    skipPhotos: { type: "array", maxItems: 8, items: { type: "integer", minimum: 1, maximum: 8 } },
+  }),
   sceneGoals: {
     type: "array", minItems: 1, maxItems: 12,
     items: strictObject({
@@ -408,6 +530,12 @@ const LONG_SCHEMA = strictObject({
       spoken: { type: "string", enum: ["dialogue", "voiceover"] },
     }),
   },
+});
+
+// Both presets get visual goals. Only the short writer supplies an optional spare line.
+const SHORT_SCHEMA = strictObject({
+  ...LONG_SCHEMA.properties,
+  extraDetail: strictObject(Object.fromEntries(REQUEST_VOICES.map(key => [key, strField()]))),
 });
 
 const SHOT_OPTIONS = `Classify motion by the interaction required to illustrate each thought, regardless of product category.
@@ -420,19 +548,14 @@ const PRODUCT_BRIEF = [
   "For direction.objectives.direct copy an exact distinctive Vietnamese phrase from the middle of scripts.direct into phrase. Write goal as one concise English sentence about only the benefit supported by that phrase and shown in the story. Do not list other specifications.",
 ].join("\n");
 
-const SHORT_DIRECTION = [
-  DIRECTION,
-  "Keep a single setting. Show the product already in place, especially wall decor. One simple gesture or gentle camera move per beat is enough. A spoken use case needs no reenactment.",
-  PRODUCT_BRIEF,
-  "Respect directionContext.format. For product show no person or hands. For hands show hands or forearms only. For pov hide the face. Other formats use the supplied presenter identity. direction.character is presence and gesture only. Do not describe a voice, accent or speaking mood there.",
-  "Do not write shots, visuals, actions or cutaways. The video model designs each image from the spoken line.",
-].join("\n");
-
-const LONG_DIRECTION = [
-  GOAL_DIRECTION, PRODUCT_BRIEF,
+const CREATIVE_DIRECTION = [
+  GOAL_DIRECTION, CREATIVE_BRIEF, PRODUCT_BRIEF,
+  "In direction.referencePhotos return the 1-based indices of the clearest matching product photos in attachment order. Start with a full unobstructed assembled view of the item as used (standing, open, legs out). Prefer that over a packed-flat, folded or bagged shot. A shop photo with size arrows is still valid identity if it shows the assembled item. Include up to two additional views only if they confirm new details of the same assembled SKU. Exclude comparison grids, packaging-only shots, other variants, redundant or blurred images when cleaner views exist. If only packed or advertisement photos exist, choose the single clearest depiction of the actual selected item. Return [] if no matching product photo is available.",
+  "In direction.skipPhotos return the 1-based indices that must not go to the video model: comparison grids, infographics that hide the item, packaging-only shots, other variants, the unselected head/shape in a two-type combo (round vs flat), side-by-side combo posters, and packed-flat or folded-only views when an assembled photo of this SKU exists. Do not skip an assembled product photo merely because it has dimension arrows. Do not list any referencePhotos index. Return [] if every attached photo shows the selected physical item.",
   "For sceneGoals give one entry per sentence of scripts.direct in order, including the opening and final line. Skip alternateOpenings. Copy a unique contiguous 4–8 word Vietnamese excerpt into phrase, or the full line if shorter.",
   "Write the script as one continuous spoken passage before planning scenes. A change of view should never interrupt the flow of a spoken idea.",
-  "In visual give one short English sentence about the product only, up to 18 words. Never write prices, dialogue, people, body parts or staging in visual. Keep creative to the story idea. Leave camera and character empty.",
+  "Outfit may change between videos; pick a casual look for THIS video. Do not reuse one default shirt. Face identity stays locked.",
+  "In visual give one short English sentence, up to 18 words, of the product in a light handling or rest pose that fits this SKU. Keep one physical unit, or the exact listed bundle count, in the assembled configuration shown in the identity photos. Never ask for a second copy, a spare part, a different fold, extra tools, or contents the photos do not show. Never write prices, dialogue, camera moves, named people or Acc labels. A natural hold or grip is allowed when that is how the item is used; do not operate buttons, open parts, or hang the item unless that sentence is about a listed hook. Keep creative to the story idea. Leave camera and character empty.",
 ].join("\n");
 
 function narrationRequest(model, instructions, packet, photos) {
@@ -441,7 +564,7 @@ function narrationRequest(model, instructions, packet, photos) {
   const role = packet.directionContext.character
     ? PRESENTER_GOALS + ' Set spoken in each scene goal to "dialogue" for the visible presenter or "voiceover" for a product-only view.'
     : 'Set spoken to "voiceover" for every scene goal. Respect directionContext.format: product excludes people and hands, hands allows hands and forearms only, pov hides the face.';
-  const guidance = short ? SHORT_DIRECTION : LONG_DIRECTION + "\n" + role;
+  const guidance = CREATIVE_DIRECTION + "\n" + role;
   const body = requestBody(model, instructions + "\n\n" + guidance, packet, "affiliate_narration", schema, photos);
   // gpt-6.2-sol bills hidden reasoning against the output cap. A 30s script plus
   // one idea per clause was coming back cut, or still running when the fetch timed out.
@@ -576,6 +699,26 @@ function verifiedUnitLine(product, duration, price, usePagePrice) {
   });
 }
 
+/** Auto or "Nhấn giá" opening plus a verified price that may be spoken => price hook in sentence 1. */
+function priceHookWanted(opening, price) {
+  return (opening === "auto" || opening === "price") && price.speak !== "none" && !!price.verified;
+}
+
+/** Main-instruction block so the price hook is not buried in the JSON packet. */
+function priceHookInstruction(packet) {
+  if (!packet?.priceHookRequired) return "";
+  const line = packet.variety?.priceLine || packet.price?.spokenPhrase || "";
+  if (!line) return "";
+  const combo = packet.price?.comboRule
+    ? " Sản phẩm này bán theo combo/cặp/bộ: câu hook giá đầu tiên BẮT BUỘC nói luôn số lượng đó cùng giá (ví dụ «Cả combo 2 cái … này mà " + line + " á các bác!»)."
+    : "";
+  return "\nHOOK GIÁ — BẮT BUỘC: Có giá đã xác minh, nên CÂU ĐẦU TIÊN của scripts.direct (và của alternateOpenings.direct nếu có) là hook giá: đưa đúng cụm «" + line
+    + "» vào câu đầu, gắn với món khách nhận được hoặc một điểm đáng mua có thật, nói tự nhiên kiểu @linatran121, vui và có cảm xúc. Đổi cách mở giá giữa các video, không dùng một khuôn cố định: giá đứng đầu («"
+    + line[0].toUpperCase() + line.slice(1) + " mà có … thế này á các bác!»), hoặc gọi ngắn tên món/lợi ích rồi tới giá ngay trong cùng câu đầu («Nguyên … này mà " + line + " thôi á!»)."
+    + combo
+    + " Chỉ nhắc giá đúng MỘT lần, ở câu đầu. KHÔNG nhắc lại giá ở cuối bài, trước câu mời giỏ hay trong câu chốt giỏ. Sau câu đầu, phần giữa nói cảm giác dùng thật và lý do chọn món, cuối bài là một câu mời giỏ nhanh.";
+}
+
 function narrationOpening(settings, price) {
   const opening = openingFor(settings.hook, price);
   if (opening === "auto" && /(?:^|[.!?\n]\s*)(?:hỏi (?:rồi|đáp)|mở (?:đầu )?bằng (?:một )?câu hỏi)/iu.test(String(settings.voiceStyle || "").trim())) return "question";
@@ -585,7 +728,10 @@ function narrationOpening(settings, price) {
 export function buildNarrationRequest({ model, product, character, settings = {}, history = [], images = [], systemPrompt }) {
   const { card, price, duration } = requestFacts(product, settings, writerEvidence);
   const opening = narrationOpening(settings, price);
-  const priceHookStyle = opening === "price"
+  // Price hook era: "AI tự chọn" (auto) with a verified, speakable price opens with the price in sentence 1.
+  // An explicit "Hỏi đáp" / "Lợi ích" choice keeps its own opening; no verified price keeps a normal hook.
+  const priceHook = priceHookWanted(opening, price);
+  const priceHookStyle = opening === "price" || priceHook
     ? priceHookStyleFor(settings.priceHookStyle || settings.hookPriceStyle || "rotate")
     : "";
   const selectedSku = price.selectedSku || "";
@@ -605,7 +751,19 @@ export function buildNarrationRequest({ model, product, character, settings = {}
     const fixed = unitLine || opening === "price" || (duration === 30 && settings.reviewing);
     variety.priceLine = fixed ? price.phrase : pickPriceLine(price.shown);
   }
+  // v3.8.0: "AI tự chọn" (auto) with a verified price now says the price once, in a varied spoken style.
+  // v3.8.19: skip the last 2–3 spoken-price molds so 20 vids/day do not stack «tầm … thôi á».
+  const autoVariedPrice = price.speak === "faithful" && price.verified && vndAmount(price.shown) > 0;
+  const avoidPrice = recentPriceFamilies(history);
+  if (autoVariedPrice) {
+    variety.priceLine = pickSpokenPriceStyle(price.shown, Math.random, avoidPrice) || variety.priceLine;
+    if (avoidPrice.length) variety.avoidPriceStyles = avoidPrice;
+  }
   const lockedPrice = variety.priceLine || price.phrase || "";
+  const priceHookActive = priceHook && !!lockedPrice;
+  // Combo/pack quantity verified from the selected SKU (or an unambiguous listing) goes into the price line.
+  const packQty = price.speak !== "none" ? detectPack(product, { skuName: selectedSku, usePagePrice: !!settings.usePagePrice }) : null;
+  const comboRule = comboPriceInstruction(packQty);
   const packet = {
     durationRequested: duration,
     directionContext: {
@@ -626,18 +784,19 @@ export function buildNarrationRequest({ model, product, character, settings = {}
       lengthRule: duration === 30
         ? FLEXIBLE_LENGTH
         : mustReachMin
-        ? `Một bản thoại ưu tiên ${range.min}–${range.max} tiếng. Tính cả lời mời giỏ.`
+        ? `Bản 15 giây phải đủ ${range.min}–${range.max} tiếng, gồm lời mời giỏ. Grok nói hơi nhanh cho hết 15 giây. Không dừng quanh 50 tiếng.`
         : `Khung mềm ${range.min}–${range.max} tiếng. Thiếu dữ kiện thì được ngắn hơn.`,
     },
-    opening: opening === "price" && price.phrase ? priceHookGuide(priceHookStyle)
+    opening: priceHookActive ? priceHookGuide(priceHookStyle)
+      : opening === "price" && price.phrase ? priceHookGuide(priceHookStyle)
       : opening === "auto" && price.speak === "none"
         ? "Chọn điểm bán, tính năng hoặc giá trị sử dụng nổi bật nhất của đúng mẫu. Không nhắc giá."
         : OPENINGS[opening],
     openingMode: opening,
     variety,
     priceHookStyle: priceHookStyle || undefined,
-    priceHookRequired: opening === "price",
-    spokenPhraseLock: opening === "price" && lockedPrice
+    priceHookRequired: opening === "price" || priceHookActive,
+    spokenPhraseLock: (opening === "price" || priceHookActive) && lockedPrice
       ? `Câu đầu chứa đúng cụm «${lockedPrice}» một lần.`
       : undefined,
     style: String(settings.voiceStyle || "").trim().slice(0, 1200),
@@ -651,18 +810,27 @@ export function buildNarrationRequest({ model, product, character, settings = {}
       shown: ["exact", "faithful"].includes(price.speak) ? price.shown : "",
       spokenPhrase: price.phrase || "",
       unitLine: unitLine || undefined,
-      rule: variety.priceLine
-        ? (opening === "price"
-          ? `Câu đầu chứa đúng «${variety.priceLine}». Chỉ nhắc giá này một lần, gắn với đúng món khách nhận được.`
-          : `Nhắc đúng một lần «${variety.priceLine}», gắn với món hoặc giá trị nhận được. ${opening === "auto"
-            ? "Có thể mở bằng giá nếu đây là điểm nổi bật nhất, nếu không thì nhắc sau."
-            : "Giữ cách mở đã chọn và đưa giá vào câu sau."}`)
-        : priceRule(price),
+      rule: [
+        comboRule,
+        autoVariedPrice && variety.priceLine
+          ? variedPriceInstruction(variety.priceLine, price.shown, packQty, avoidPrice, priceHookActive)
+          : variety.priceLine
+          ? (opening === "price"
+            ? `Câu đầu chứa đúng «${variety.priceLine}». Chỉ nhắc giá này một lần, gắn với đúng món khách nhận được.`
+            : priceHookActive
+            ? `HOOK GIÁ: câu đầu chứa đúng «${variety.priceLine}», gắn với đúng món khách nhận được. Chỉ nhắc giá này một lần ở câu đầu, không nhắc lại giá ở cuối bài hay trước câu mời giỏ.`
+            : `Nhắc đúng một lần «${variety.priceLine}», gắn với món hoặc giá trị nhận được. ${opening === "auto"
+              ? "Có thể mở bằng giá nếu đây là điểm nổi bật nhất, nếu không thì nhắc sau."
+              : "Giữ cách mở đã chọn và đưa giá vào câu sau."}`)
+          : priceRule(price),
+      ].filter(Boolean).join(" "),
+      ...(comboRule ? { comboRule } : {}),
     },
     product: {
       name: card.name, shop: card.shop, salesLine: soldPhrase(card.sold),
       combo: pageSaysCombo(card.name), voiceLines: card.voiceLines,
-      points: card.points, notIncluded: card.notIncluded, cautions: card.cautions,
+      points: card.points, mainPoints: card.mainPoints, sidePoints: card.sidePoints,
+      notIncluded: card.notIncluded, cautions: card.cautions,
       compositionLines: composition.length ? composition : undefined,
       // Keep shop boilerplate and competing variants out of both writing presets.
       // The filtered description and specifications are already in points.
@@ -681,7 +849,11 @@ export function buildNarrationRequest({ model, product, character, settings = {}
       },
     },
     recent: history.slice(0, 4).map((row) => ({ opening: row.hook, closing: row.cta })),
+    recentPriceStyles: avoidPrice.length ? avoidPrice : undefined,
   };
+  // v3.8.36: verified size/dimension/capacity so the voiceover states it (TikTok Shop AI size rule).
+  const productSize = detectProductSize(product, { skuName: selectedSku, skuIndex: price.skuIndex ?? null });
+  packet.product.size = sizePacket(productSize);
   // Keep custom seller constraints without the stock visual / publication checklist.
   const defaults = new Set(DEFAULT_COMPLIANCE_RULES.split("\n"));
   const extra = String(settings.complianceRules || "").split(/\r?\n/).map(s => s.trim())
@@ -689,7 +861,10 @@ export function buildNarrationRequest({ model, product, character, settings = {}
   if (extra.length) packet.extraRules = extra.join("\n");
   const photos = settings.writerPhotos ? images.slice(0, 6).map(i => i.dataUrl || i.url).filter(Boolean)
     .map(image_url => ({ type: "input_image", image_url, detail: "low" })) : [];
-  return narrationRequest(model, writerInstructions(duration), packet, photos);
+  // Put the verified combo/pack quantity right in the writer instructions, beside the price rules.
+  const instructions = writerInstructions(duration) + (comboRule ? "\n" + comboRule + " Bắt buộc nhắc số lượng này trong câu nói giá." : "")
+    + priceHookInstruction(packet) + "\n" + sizeInstruction(productSize);
+  return narrationRequest(model, instructions, packet, photos);
 }
 
 function narrationPacket(writer) {
@@ -704,9 +879,12 @@ export function buildNarrationExpandRequest({ shortScripts = {}, writer, ...cont
   packet.shortScripts = shortScripts;
   packet.expandReason = packet.durationRequested === 30
     ? "Bản trong shortScripts còn rất ngắn. Viết lại một bản hoàn chỉnh theo target.lengthRule, giữ kiểu mở, giọng nói, ý chính và cụm giá. Bổ sung vào giữa một việc khách đang làm với món, hoặc một dữ kiện giúp chọn nếu phần giữa chưa có. Lấy từ product.points hoặc product.voiceLines. Không thêm câu mô tả màu, dáng, chất liệu khi đã có thông số. Bỏ ý chỉ hướng dẫn thao tác mặc định, dù shop có ghi. Nếu đã đủ ý thì giữ bản cũ. Không kéo dài câu mở hay lời mời giỏ để bù số tiếng. Cập nhật sceneGoals theo bản mới."
-    : "Giữ cách mở. Chỉ thêm lý do mua mới từ dữ liệu đúng phân loại. Nếu không còn điểm đáng nói, giữ ngắn thay vì lặp ý hoặc thêm chuyện phiền phức. Kết bằng một câu mời giỏ ngắn.";
+    : "Bản 15 giây còn thiếu tiếng. Viết lại scripts.direct đủ target.min–target.max tiếng, giữ kiểu mở, giọng, ý chính và cụm giá. Thêm ở giữa một dữ kiện đúng mẫu giúp chọn. Grok nói hơi nhanh cho hết 15 giây. Không câu rỗng, không bịa tình huống, không kéo dài câu mở hay lời mời giỏ.";
   const photos = base.input.find((row) => row.role === "user")?.content?.filter((part) => part.type === "input_image") || [];
-  return narrationRequest(base.model, writerInstructions(packet.durationRequested), packet, photos);
+  const comboRule = packet.price?.comboRule || "";
+  const instructions = writerInstructions(packet.durationRequested) + (comboRule ? "\n" + comboRule + " Bắt buộc nhắc số lượng này trong câu nói giá." : "")
+    + priceHookInstruction(packet) + (packet.product?.size?.instruction ? "\n" + packet.product.size.instruction : packet.product?.size ? "\n" + sizeInstruction(null) : "");
+  return narrationRequest(base.model, instructions, packet, photos);
 }
 
 export function narrationSyllableCounts(script) {
@@ -740,10 +918,10 @@ export function narrationNeedsExpand(script, duration, writer) {
     const details = availableDetails(packet.product);
     return details.length >= 3 && details.some(fact => !mentionedPoints(fact, text).length);
   }
-  const { min } = speechRange(duration);
+  const { min } = speechTarget(15);
   const counts = Object.values(narrationSyllableCounts(script));
   if (!counts.length) return true;
-  return Math.max(...counts) < min * 0.85;
+  return Math.max(...counts) < min;
 }
 
 // Extra length alone is insufficient. Both versions have passed prepareNarration.
@@ -919,7 +1097,7 @@ function rankVoice(candidate, price, card, product, history, prose) {
   const ceiling = price.phrase ? spokenPriceAmounts(price.phrase)[0] : 0;
   const hookPrices = spokenPriceMentions(hook);
   const priceFirst = price.phrase
-    ? hook.includes(price.phrase) || hookPrices.some((mention) => mention.amount === ceiling && mention.kind !== "above")
+    ? hook.includes(price.phrase) || hookPrices.length > 0
     : hookPrices.length > 0;
   const missesOpening = (candidate.hookStrategy === "price" && !priceFirst)
     || (candidate.hookStrategy === "question" && !hook.includes("?"))
@@ -1041,7 +1219,7 @@ export function cutNarration(text, duration) {
 function supportedDetail(value, card, body) {
   if (typeof value !== "string") return "";
   const line = value.normalize("NFC").trim().replace(/\s+/gu, " ");
-  if (countSpeech(line) < 6 || countSpeech(line) > 12 || !/^[\p{L} ,]+[.!]$/u.test(line)
+  if (countSpeech(line) < 6 || countSpeech(line) > 16 || !/^[\p{L} ,]+[.!]$/u.test(line)
       || invitationLength(line) || narrationRisk(line) || spokenPriceAmounts(line).length
       || /(?:giá|bảo hành|khuyến mãi|giảm cân|điều trị|tuyệt đối|cam kết|hiệu quả|tốt nhất)/iu.test(line)) return "";
   const clean = s => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -1184,7 +1362,12 @@ export function selectVoice(pack, price, product, history = [], retime = false, 
   // Only now turn the winner into a timeline. Other takes fit those fixed visuals.
   const cuts = best.paragraph ? cutNarration(best.text, duration) : sealSpeechLines(best.lines);
   const spokenFor = speechSeconds(cuts.join(" "), duration);
-  if (retime && spokenFor) {
+  // 15s preset stays 15s for every SKU. Do not shrink the video to the spoken estimate (~13s).
+  if (retime && Number(duration) === 15) {
+    pack.duration = 15;
+    pack.durationSec = 15;
+    pack.scenes = timeSpeech(cuts, 15, 15);
+  } else if (retime && spokenFor) {
     pack.duration = spokenFor;
     pack.durationSec = spokenFor;
     pack.scenes = timeSpeech(cuts, spokenFor, duration);
@@ -1248,12 +1431,12 @@ export function prepareNarration(raw, { product, settings = {}, history = [], im
   const pack = {
     productName: card.name, duration, durationSec: duration, requestedDuration: duration,
     followSpeech: duration === 30,
-    sceneGoals: duration === 30 && Array.isArray(result.sceneGoals) ? result.sceneGoals : undefined,
+    sceneGoals: Array.isArray(result.sceneGoals) ? result.sceneGoals : undefined,
     direction: result.direction || {},
     hasProductPhotos: !!settings.writerPhotos && images.some(i => i.dataUrl || i.url),
     visualIdeas: Array.isArray(result.visualIdeas) ? result.visualIdeas : [],
     buyerNeed: result.buyerNeed, sellingPoint: result.sellingPoint,
-    hookStrategy: narrationOpening(settings, price), requestedTakes: REQUEST_VOICES.length,
+    hookStrategy: priceHookWanted(narrationOpening(settings, price), price) ? "price" : narrationOpening(settings, price), requestedTakes: REQUEST_VOICES.length,
     voiceOptions: scripts,
     priceModeRequested: price.requested, selectedSkuIndex: price.skuIndex ?? null,
     confirmedSkuPrice: settings.usePagePrice ? (price.shown || "") : (settings.confirmedSkuPrice || ""),
@@ -1416,8 +1599,7 @@ export function reviewPack(pack, product, history, proseOnly = false) {
   const saysMoney = /₫|vnđ|\bvnd\b|giá\s*\d/i.test(spoken);
   const namedPrice = mentions.length > 0 || saysMoney;
   const misleading = mentions.some((mention) => real && !truthfulPriceMention(mention, real))
-    || (/\bmấy\s*k\b|vài\s*(?:nghìn|ngàn|k)\b/i.test(spoken))
-    || (/\bmấy\s*chục\b/i.test(spoken) && real >= 100000);
+    || vagueCheapClaim(spoken, real);
   if (misleading) {
     notes.push({ item: "Giá", status: "fail", note: "Số tiền hoặc ngưỡng giá trong lời thoại không đúng với giá SKU đã khớp." });
   }
@@ -1435,7 +1617,7 @@ export function reviewPack(pack, product, history, proseOnly = false) {
   if (pack.usePagePrice && /chọn\s+bản|bản\s+(?:mới|cũ)\s+trong\s+giỏ/i.test(sceneDialogue)) {
     notes.push({ item: "SKU", status: "fail", note: "Đang bán đúng món trên trang. Không kêu người xem chọn bản mới hay bản cũ." });
   }
-  if (/\bcombo\b/i.test(sceneDialogue) && !pageSaysCombo(card.name)) {
+  if (/\bcombo\b/i.test(sceneDialogue) && !pageSaysCombo(card.name) && !pageSaysCombo(price.selectedSku)) {
     notes.push({ item: "Hook", status: "warn", note: "Trang không ghi combo. Gọi đúng tên món, đừng nói combo." });
   }
   const syllables = syllableCount(sceneDialogue);
@@ -1445,12 +1627,36 @@ export function reviewPack(pack, product, history, proseOnly = false) {
     notes.push({ item: "Lời thoại", status: "warn", note: `Khoảng ${syllables} âm tiết, thấp hơn khung ~${floor.min}. Nếu còn thiếu lý do mua, thêm một lợi ích có trong dữ liệu.` });
   }
   const feedback = voiceFeedback(sceneDialogue.replaceAll("\n", " "), preset);
+  if (price.speak !== "none") {
+    const comboNote = comboMissingNote(sceneDialogue || spoken, detectPack(product, {
+      skuName: price.selectedSku, skuIndex: pack.usePagePrice ? null : pack.selectedSkuIndex, usePagePrice: !!pack.usePagePrice,
+    }));
+    if (comboNote) feedback.notes.push(comboNote);
+  }
+  // v3.8.36: warn (never fail) when the listing states a size but the dialogue never says one.
+  {
+    const sizeSkuIndex = pack.usePagePrice ? (price.skuIndex ?? null) : (pack.selectedSkuIndex ?? price.skuIndex ?? null);
+    const sizeNote = sizeMissingNote(sceneDialogue || spoken, detectProductSize(product, { skuName: price.selectedSku || "", skuIndex: sizeSkuIndex }));
+    if (sizeNote) notes.push({ item: "Kích thước", status: "warn", note: sizeNote });
+  }
   for (const note of feedback.notes) {
     if (note.startsWith("Còn chỗ")) continue;
     notes.push({ item: "Lời thoại", status: "warn", note });
   }
   if (namedPrice && !misleading) {
     notes.push({ item: "Giá", status: "warn", note: "Video có nhắc giá. Kiểm tra lại giá trên trang trước khi đăng." });
+  }
+  // Price hook: with a verified price and the auto / "Nhấn giá" opening, sentence 1 carries the price, once.
+  if (pack.hookStrategy === "price" && price.speak !== "none" && (price.phrase || price.verified)) {
+    const sentences = speechSentences(speech);
+    const firstPrices = spokenPriceMentions(sentences[0] || "");
+    if (!firstPrices.length) {
+      notes.push({ item: "Hook", status: "warn", note: "Câu đầu chưa mở bằng giá (hook giá). Đưa cụm giá đã chọn vào câu đầu tiên." });
+    }
+    const laterPrices = spokenPriceMentions(sentences.slice(1).join(" "));
+    if (firstPrices.length && laterPrices.length && !unitLine) {
+      notes.push({ item: "Giá", status: "warn", note: "Giá đã mở ở câu đầu mà còn nhắc lại phía sau. Chỉ nói giá một lần ở câu đầu." });
+    }
   }
   if (mentions.some((mention) => mention.kind === "above" && truthfulPriceMention(mention, real))) {
     notes.push({ item: "Hook", status: "warn", note: "Ngưỡng giá kiểu 'hơn…' có thể nghe rẻ hơn thực tế. Ưu tiên giá chính xác hoặc 'chưa tới' một mốc tròn gần." });
@@ -1701,7 +1907,7 @@ export function reviewMasterPrompt(text) {
     if (/\b\d{15,}\b/.test(body)) notes.push({ item: "Dữ liệu", status: "fail", note: "Prompt video còn mã sản phẩm." });
     return notes;
   }
-  const creative = /^Create a complete 15-second vertical 9:16/.test(body);
+  const creative = /^Create a complete \d+-second vertical 9:16/.test(body);
   const sections = body.match(/### \d+\. /g) || [];
   if (creative ? !hasCreativeSections(body) : sections.length !== 8) {
     notes.push({ item: "Cấu trúc", status: "fail", note: "Master Prompt phải có đúng 8 mục." });
@@ -1722,7 +1928,7 @@ export function reviewMasterPrompt(text) {
     notes.push({ item: "Cấu trúc", status: "fail", note: "Câu mở phải là một video 15 hoặc 30 giây, tạo một lần." });
   }
   const directions = body
-    .replace(/^Create a complete 15-second vertical 9:16 .*$/gm, "")
+    .replace(/^Create a complete \d+-second vertical 9:16 .*$/gm, "")
     .replace(/^(?:Product|Appearance lock|Selected SKU|Not in the box):.*$/gm, "")
     .replace(/^Dialogue:.*$/gm, "")
     .replace(/^Vietnamese (?:dialogue|voiceover):\s*$/gim, "")
@@ -1868,7 +2074,8 @@ const FACELESS_MARKERS = /Do not generate a spokesperson face|No on-camera prese
 
 const PRESENTER_CHARACTER_V7 = [
   "Keep the same face, hair, skin texture and proportions as the uploaded character reference.",
-  "For Dialogue, show the same presenter speaking beside the clearly visible product. For Voiceover, her voice continues; she may stay beside the product or the product may be shown alone.",
+  "Do not copy the clothing from the character photo. For this video she wears a different simple everyday outfit that fits the setting.",
+  "For Dialogue, show the same presenter speaking while holding or presenting the product so it stays fully visible. For Voiceover, her voice continues; she may keep holding it or the product may be shown alone.",
   PRESENTER_PRESENCE_RULE,
 ].join("\n");
 
@@ -1906,7 +2113,7 @@ export function ensureOnCameraCharacter(masterPrompt) {
             const at = lines.findIndex((l) => /^Dialogue:/.test(l));
             if (at > 0) {
               const before = lines[at - 1] === "" ? at - 1 : at;
-              lines.splice(before, 0, "", "The presenter speaks beside the product.");
+              lines.splice(before, 0, "", "The presenter holds and presents the product.");
               out = lines.join("\n");
             }
           }
@@ -1933,8 +2140,25 @@ export function ensureOnCameraCharacter(masterPrompt) {
  * Covers ChatGPT Web drafts, which are written outside the local renderer.
  */
 export function applyVideoQualityRules(masterPrompt) {
-  let text = String(masterPrompt || "");
+  let text = upgradeProductUnitLock(String(masterPrompt || ""));
   if (!text.trim()) return text;
+  // Creative prompts already carry their own product and continuity instructions.
+  // Never reintroduce the legacy shot count or obligatory opening pose at send time.
+  if (hasCreativeSections(text)) {
+    const direction = text.match(/^[#* \t]*CREATIVE DIRECTION[*: \t]*\r?\n([\s\S]*?)^[#* \t]*CHARACTER[*: \t]*\r?$/im)?.[1];
+    if (/\bcreative freedom\b|choose the shots freely/i.test(direction || "")) {
+      // V7 already embeds SPEECH_FILL in the voice block. Patch only V7 sends that missed it.
+      // Leave V6 creative samples verbatim — they have no VIDEO OBJECTIVE heading.
+      const v7 = /^[#* \t]*VIDEO OBJECTIVE\b/im.test(text);
+      if (!v7) return text;
+      if (!text.includes(SPEECH_FILL_RULE)) text = text.replace(/\s+$/, "") + "\n" + SPEECH_FILL_RULE;
+      if (/Create a complete 15-second vertical/i.test(text) && !/Part \d+ of \d+/.test(text)
+          && !text.includes(GROK_15S_PACE_RULE)) {
+        text = text.replace(/\s+$/, "") + "\n" + GROK_15S_PACE_RULE;
+      }
+      return text;
+    }
+  }
   const character = (text.match(/\nCHARACTER\n([\s\S]*?)\n+ENVIRONMENT\n/) || [])[1] || "";
   const facelessProduct = /No person and no hands/i.test(character);
   const hands = /Hands-only UGC|Faceless POV|No on-camera presenter/i.test(character);
@@ -1953,7 +2177,7 @@ export function applyVideoQualityRules(masterPrompt) {
     const own = (text.match(/SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3[^\n]*/) || [SINGLE_SHOT_RULE])[0];
     text = text.replaceAll(MULTI_SHOT_RULE, own).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, own);
   }
-  for (const rule of [MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, ...V314_STABILITY_RULES]) {
+  for (const rule of [MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, SPEECH_FILL_RULE, ...V314_STABILITY_RULES]) {
     if (rule === SILENT_PRESENTER_RULE && !presenterHere) continue;
     if (rule === MULTI_SHOT_RULE && singleShot) continue;
     if (rule === NO_MICRO_DETAIL_RULE && singleShot
@@ -1961,6 +2185,10 @@ export function applyVideoQualityRules(masterPrompt) {
     if (!text.includes(rule)) add.push(rule);
   }
   if (singleShot && !text.includes(SINGLE_SHOT_RULE) && !/SINGLE CONTINUOUS \d+-SECOND SHOT \(Part [123] of 3/.test(text)) add.push(SINGLE_SHOT_RULE);
+  if (/Create a complete 15-second vertical/i.test(text) && !/Part \d+ of \d+/.test(text)
+      && !text.includes(GROK_15S_PACE_RULE) && !add.includes(GROK_15S_PACE_RULE)) {
+    add.push(GROK_15S_PACE_RULE);
+  }
   if (singleShot) {
     // Split single-shot parts: say "this shot" instead of "every shot".
     text = text.replace(/locked identically across every shot/g, "locked identically throughout this shot");

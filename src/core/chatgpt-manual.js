@@ -62,7 +62,7 @@ export function buildChatGptBundle(project, character, config = {}) {
     config.environment && "Chosen setting: " + config.environment,
     config.voiceStyle && "Voice preferences: " + config.voiceStyle,
     voiceExamplesBlock(config.voiceSamples),
-    duration === 30 && character ? PRESENTER_GOALS : "",
+    character ? PRESENTER_GOALS : "",
     character ? (config.outfit && "Chosen outfit: " + config.outfit)
       : config.format === "hands" ? "Only hands and forearms. Voiceover only."
       : config.format === "product" ? "No person or hands. Voiceover only." : "No on-camera presenter. Voiceover only.",

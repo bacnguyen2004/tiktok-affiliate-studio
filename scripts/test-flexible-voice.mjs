@@ -65,9 +65,9 @@ const kettleScript = prepareNarration(JSON.stringify({
 const kettlePack = assembleLocalPack(kettleScript, kettle);
 const kettlePrompt = renderMasterPrompt(kettlePack);
 assert.equal(countSpeech(kettlePack.voiceScript), 79);
-assert.equal(kettlePack.duration, 19);
-assert.equal(speechSeconds(kettlePack.voiceScript.replace(/[.,]/g, "")), 19);
-assert.equal(kettlePack.scenes.at(-1).end, 19);
+assert.equal(kettlePack.duration, 20);
+assert.equal(speechSeconds(kettlePack.voiceScript.replace(/[.,]/g, "")), 20);
+assert.equal(kettlePack.scenes.at(-1).end, 20);
 assert.deepEqual(readTimelineSpeech(kettlePrompt), kettleLines);
 assert.doesNotMatch(universalSections(kettlePrompt)[7], /Line \d+ —|breath|pause|leave a beat/i);
 assert.match(universalSections(kettlePrompt)[7], /flow across every picture cut/);
@@ -161,7 +161,7 @@ for (const build of [buildGptWebPrompt, buildGptProjectPayload]) {
   assert.doesNotMatch(request, /110–115|0 to 30 seconds|undefined|Create a complete 30-second/);
   assert.equal(request.split("Under VIDEO OBJECTIVE").length, 2);
   const short = build({ duration: 15, product, systemPrompt: oldRules });
-  assert.match(short, /52–60/);
+  assert.match(short, /58–66/);
   assert.doesNotMatch(short, /Shorter and longer/);
 }
 assert.match(webRequest({ duration: 30, product, settings: {}, presenter: true }), /Shorter and longer/);

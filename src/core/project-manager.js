@@ -98,7 +98,7 @@ export async function upsertFromFetch(product, pack, fetchStatus) {
   return putProject(project);
 }
 
-export async function setSelectedImages(productId, urls) {
+export async function setSelectedImages(productId, urls, skuIndex) {
   const p = await getProject(productId);
   if (!p?.product) throw new Error("Sản phẩm không còn trong lịch sử.");
   const requested = [...new Set((urls || []).filter(Boolean))];
@@ -110,6 +110,7 @@ export async function setSelectedImages(productId, urls) {
   }
   p.selectedImages = requested;
   p.product.selectedImages = p.selectedImages;
+  if (skuIndex !== undefined) p.selectedSkuIndex = skuIndex;
   const keepStatus = new Set([
     ProjectStatus.PROMPT_READY,
     ProjectStatus.GROK_PREPARED,

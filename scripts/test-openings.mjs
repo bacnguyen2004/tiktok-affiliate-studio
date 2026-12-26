@@ -26,15 +26,15 @@ assert.match(openingFeedback(oldDirect+" "+repeat).notes.join(" "),/Câu hai l�
 assert.match(openingFeedback(oldBenefit).notes.join(" "),/lời đệm/);
 assert.match(openingFeedback(oldValue).notes.join(" "),/liệt kê/);
 assert.match(openingFeedback("Ngại nhất là chiên cá xong còn phải kỳ cọ cái chảo. Lòng phủ gốm đá.").notes.join(" "),/tình huống/);
-// Auto keeps a verified price available without forcing it into the hook.
-assert.equal(data(context).priceHookRequired, false);
+// Price hook restored: auto with a verified price opens with the price in sentence 1.
+assert.equal(data(context).priceHookRequired, true);
 assert.equal(data(context).price.spokenPhrase, "chưa tới hai trăm mười ngàn");
 assert.equal(data({...context, settings:{...settings, priceMode:"no_price"}}).price.spokenPhrase, "");
 assert.ok(data(selected).price.spokenPhrase);
-assert.equal(data(selected).priceHookRequired, false);
-assert.match(data(context).opening, /tự chọn điều đáng nói nhất.*một khách/);
+assert.equal(data(selected).priceHookRequired, true);
+assert.match(data(context).opening, /cụm giá được phép vào câu đầu/);
 assert.equal(data(context).openingMode, "auto");
-assert.match(data(context).price.rule, /Có thể mở bằng giá/);
+assert.match(data(context).price.rule, /HOOK GIÁ|Câu đầu chứa đúng/);
 assert.doesNotMatch(data(context).price.rule, /Không mở video bằng cụm giá/);
 assert.doesNotMatch(JSON.stringify(data(context).opening), /nỗi ngại|8–15 tiếng|Cái hay là/);
 const first = "Chiên trứng thì lẹ, cọ chảo mới lâu!";

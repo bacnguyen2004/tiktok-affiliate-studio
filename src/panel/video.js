@@ -6,22 +6,42 @@ import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, currentMasterPromptText, activeCharacter, notifyStateChange, onStateChange, currentDirectorPlan } from "./state.js";
 import { grokFreshChatUrl } from "../core/grok-chat.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
+import { pickGrokProductUrls } from "../core/image-filter.js";
 import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes } from "../core/split-scenes.js";
 import { buildGrokProductPrompt } from "../core/grok-product.js";
 import { directorPlanStats } from "../core/director-scenes.js";
+
+function grokImages(p = state.currentProject) {
+  const skuIndex = state.selectedSkuIndex !== "" && state.selectedSkuIndex != null
+    ? state.selectedSkuIndex
+    : p?.selectedSkuIndex;
+  return pickGrokProductUrls(p, p?.selectedImages || [], skuIndex);
+}
+
+function isStudioMaster(text) {
+  const body = String(text || "").trim();
+  return /^(?:VIDEO OBJECTIVE\b|Create (?:a|one) complete \d+)/i.test(body)
+    || /PRODUCT IDENTITY LOCK/i.test(body);
+}
+
+function currentCaption() {
+  return $("caption-out")?.value?.trim() || "";
+}
 
 function fullVideoRequest() {
   const p = state.currentProject;
   const characterDataUrls = ["hands", "product", "pov"].includes(state.settings.videoStyle)
     ? [] : extractCharacterPhotos(activeCharacter());
+  const raw = currentMasterPromptText();
+  if (isStudioMaster(raw)) return { prompt: raw, characterDataUrls, verbatim: true };
   const variant = p?.product?.skus?.[state.selectedSkuIndex]?.name || p?.prompts?.localDraft?.selectedSkuName;
-  const prompt = buildGrokProductPrompt(currentMasterPromptText(), {
+  const prompt = buildGrokProductPrompt(raw, {
     productName: p?.product?.title,
     variant,
     hasCharacter: characterDataUrls.length > 0,
     environment: p?.directorEnvironment || state.settings.environment,
   });
-  return { prompt, characterDataUrls };
+  return { prompt, characterDataUrls, verbatim: false };
 }
 
 function renderVideoPanel() {
@@ -49,14 +69,19 @@ function renderVideoPanel() {
   }
 
   if (strip) {
-    const imgs = p?.selectedImages || [];
+    const imgs = grokImages(p);
     const charImgs = characterDataUrls;
     if (!imgs.length && !charImgs.length) {
       strip.innerHTML = '<span class="muted-xs">Chưa có ảnh nào được chọn. Quay lại Bước 2 để chọn ảnh.</span>';
     } else {
       const prodHtml = imgs.map((u, i) => `<img src="${esc(u)}" alt="SP ${i + 1}" title="Ảnh sản phẩm ${i + 1}" />`).join("");
       const charHtml = charImgs.map((u, i) => `<img src="${esc(u)}" alt="NV ${i + 1}" title="Ảnh nhân vật ${i + 1}" style="border-color:#3b82f6" />`).join("");
-      strip.innerHTML = prodHtml + charHtml;
+      const skipped = Math.max(0, (p.selectedImages || []).filter(Boolean).length - imgs.length);
+      const usingSku = (p?.product?.skus || []).some((s) => s?.image);
+      const note = imgs.length
+        ? '<span class="muted-xs">Gửi ' + imgs.length + (usingSku ? ' ảnh phân loại (ô Kích thước)' : ' ảnh SP') + (skipped ? ' (đã bỏ ' + skipped + ' ảnh lệch SKU)' : usingSku ? '' : ' đã chọn') + ' sang Grok.</span>'
+        : "";
+      strip.innerHTML = prodHtml + charHtml + note;
     }
   }
 }
@@ -116,7 +141,7 @@ export function initVideoPanel() {
       setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
       return;
     }
-    const selectedImages = p.selectedImages || [];
+    const selectedImages = grokImages(p);
     if (!selectedImages.length) {
       setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
       return;
@@ -145,8 +170,9 @@ export function initVideoPanel() {
         promptOverride: prompt || "",
         compactDirectorPrompt: !!prompt,
         skipCharacterPhotos: !characterDataUrls.length,
-        caption: $("textarea-caption")?.value?.trim() || "",
+        caption: currentCaption(),
         sourceImageUrls: selectedImages,
+        skuIndex: state.selectedSkuIndex !== "" && state.selectedSkuIndex != null ? state.selectedSkuIndex : p?.selectedSkuIndex,
         characterDataUrls,
         format: state.settings.videoStyle || "auto",
         manual: true,
@@ -200,7 +226,7 @@ async function sendSplitSceneToGrok(part, btnId) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = p.selectedImages || [];
+  const selectedImages = grokImages(p);
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
@@ -230,8 +256,9 @@ async function sendSplitSceneToGrok(part, btnId) {
       singleShot: true,
       scenePart: part,
       duration: 15,
-      caption: $("textarea-caption")?.value?.trim() || "",
+      caption: currentCaption(),
       sourceImageUrls: selectedImages,
+      skuIndex: state.selectedSkuIndex !== "" && state.selectedSkuIndex != null ? state.selectedSkuIndex : p?.selectedSkuIndex,
       characterDataUrls,
       format: state.settings.videoStyle || "auto",
       manual: true,
@@ -258,7 +285,7 @@ async function sendTenSecondSceneToGrok(part, btnId) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = p.selectedImages || [];
+  const selectedImages = grokImages(p);
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
@@ -296,8 +323,9 @@ async function sendTenSecondSceneToGrok(part, btnId) {
       duration: 15,
       includeCharacterPhotos,
       skipCharacterPhotos: !includeCharacterPhotos,
-      caption: $("textarea-caption")?.value?.trim() || "",
+      caption: currentCaption(),
       sourceImageUrls: selectedImages,
+      skuIndex: state.selectedSkuIndex !== "" && state.selectedSkuIndex != null ? state.selectedSkuIndex : p?.selectedSkuIndex,
       characterDataUrls,
       format: state.settings.videoStyle || "auto",
       manual: true,
@@ -322,7 +350,7 @@ export function refreshTenSecondSendLabels() {
   const masterPrompt = currentMasterPromptText();
   const split = masterPrompt ? splitPromptIntoThreeScenes(masterPrompt, { autoDuration: auto }) : null;
   const d = split?.ok ? (split.stats.sceneDurations || [10, 10, 10]) : [10, 10, 10];
-  const roles = ["Hook", "Cận SP", "CTA"];
+  const roles = ["Hook", "Toàn SP", "CTA"];
   for (let i = 1; i <= 3; i += 1) {
     const b = $("btn-send-grok-scene" + i + "-10s");
     if (b) b.textContent = `Gửi Cảnh ${i} (${d[i - 1]}s · ${roles[i - 1]}) → Grok`;
@@ -330,8 +358,8 @@ export function refreshTenSecondSendLabels() {
   const note = $("grok-split3-send-note");
   if (note) {
     note.textContent = auto
-      ? `Chế độ tự tính giây theo thoại: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA. Tổng ${d[0] + d[1] + d[2]}s (${d.join("s + ")}s).`
-      : "Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.";
+      ? `Chế độ tự tính giây theo thoại: Cảnh 1 nhân vật mở hook, Cảnh 2 toàn sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA. Tổng ${d[0] + d[1] + d[2]}s (${d.join("s + ")}s).`
+      : "Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 toàn sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.";
   }
 }
 
@@ -394,7 +422,7 @@ async function sendDirectorSceneToGrok(index, btn) {
     setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
     return;
   }
-  const selectedImages = p.selectedImages || [];
+  const selectedImages = grokImages(p);
   if (!selectedImages.length) {
     setBanner("Chưa có ảnh sản phẩm nào được chọn. Hãy chọn ít nhất 1 ảnh ở Bước 2.", "warning");
     return;
@@ -425,8 +453,9 @@ async function sendDirectorSceneToGrok(index, btn) {
       duration: 15,
       includeCharacterPhotos,
       skipCharacterPhotos: !includeCharacterPhotos,
-      caption: $("textarea-caption")?.value?.trim() || "",
+      caption: currentCaption(),
       sourceImageUrls: selectedImages,
+      skuIndex: state.selectedSkuIndex !== "" && state.selectedSkuIndex != null ? state.selectedSkuIndex : p?.selectedSkuIndex,
       characterDataUrls,
       format: state.settings.videoStyle || "auto",
       manual: true,

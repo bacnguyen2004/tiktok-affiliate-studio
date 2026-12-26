@@ -29,7 +29,7 @@ for (const duration of [15,30]) {
   assert.match(instructions.content, /mở bằng đúng cụm giá|spokenPhrase/i);
   assert.doesNotMatch(instructions.content, /Ngại\/Ngán|Mặc định không cần xưng hô|Cuốn sổ|1\. Chưa tới năm chục/);
   assert.match(instructions.content, /Universal Product Creative System/);
-  assert.deepEqual(speechRange(duration), duration === 15 ? { min: 50, max: 65 } : { min: 0, max: Infinity });
+  assert.deepEqual(speechRange(duration), duration === 15 ? { min: 50, max: 70 } : { min: 0, max: Infinity });
   const schema = body.text.format.schema.properties.scripts;
   assert.deepEqual(Object.keys(schema.properties), ["direct"]);
   assert.deepEqual(Object.values(schema.properties).map(s => s.type), ["string"]);

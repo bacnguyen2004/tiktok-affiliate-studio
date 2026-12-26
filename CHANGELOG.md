@@ -1,5 +1,206 @@
 # Changelog
 
+## 3.8.38 — Mở TikTok Shop web (2026-12-26)
+
+- Bước 1 Auto: nút **Mở TikTok Shop** trên Step 1 mở `https://www.tiktok.com/shop` (tái dùng tab Shop nếu đã mở). Chưa tự tìm hay lấy SP.
+
+## 3.8.37 — Combo gửi đủ form (2026-12-26)
+
+- Loại đơn: 1 thumb ô Kích thước. Combo: poster + từng cây cùng màu (dẹt/tròn xám), không gallery, infographic, loại khác màu.
+- Grok đóng gói đúng số thumb identity (1–4), không cắt còn 1 rồi morph form giữa clip.
+
+## 3.8.36 — Bắt buộc nhắc kích thước đã xác minh (2026-12-26)
+
+- Thêm `src/core/product-size.js`: lấy kích thước / số đo / dung tích / size có thật theo thứ tự phân loại đã chọn → tên sản phẩm → thông số → mô tả. Bỏ qua công suất, điện áp, pin, góc xoay, giá và số lượng combo.
+- Nhiều phân loại kích cỡ mà chưa chọn: nói khoảng cỡ có thật («từ ba mươi tới năm mươi phân»), không nói như chỉ có một cỡ. Đã chọn phân loại: dùng đúng cỡ đó.
+- Có kích thước: khối «KÍCH THƯỚC — BẮT BUỘC» nằm trong chỉ dẫn chính (lượt viết và lượt kéo dài) và `product.size` trong dữ liệu gửi GPT; lồng tự nhiên vào phần giữa, giữ hook giá ở câu đầu. Không có kích thước: dặn không bịa.
+- Review cảnh báo (không chặn) «Trang có ghi kích thước (…) nhưng thoại chưa nhắc» khi thoại không nói số đo nào, kể cả số đọc bằng chữ.
+- Giữ nguyên hook giá v3.8.35, luật combo, xoay cách nói giá và giọng @linatran121.
+
+## 3.8.35 — Quay lại hook giá ở câu đầu (2026-12-26)
+
+- Mặc định «Tự chọn» (và «Nhấn giá») khi có giá đã xác minh: câu đầu tiên là hook giá kiểu @linatran121, dùng đúng cụm `variety.priceLine` đã xoay («chưa tới», «gần», «hơn … xíu», «loanh quanh»…).
+- Luật giá không còn bảo đặt giá «cuối phần giữa hoặc trước câu mời giỏ»; giá chỉ nói một lần ở câu đầu, không nhắc lại cuối bài. Khối «HOOK GIÁ — BẮT BUỘC» nằm trong chỉ dẫn chính, cả lượt viết lẫn lượt kéo dài.
+- Combo/cặp/bộ: câu hook giá đầu tiên vẫn bắt buộc nói số lượng (ví dụ «Cả combo 2 cái …»).
+- Không có giá xác minh hoặc chọn không nói giá: giữ hook thường, không bịa giá. «Hỏi đáp» / «Lợi ích» giữ cách mở đã chọn.
+- Review cảnh báo «Câu đầu chưa mở bằng giá (hook giá)» và khi giá bị nhắc lại phía sau; vẫn báo thiếu số lượng combo.
+
+## 3.8.34 — 15s khóa 15 giây, mọi loại SP (2026-12-24)
+
+- Clip 15s không còn bị rút thành 13s theo số tiếng. Writer mọi SKU: 58–66 tiếng, nói hơi nhanh hết 15s.
+- Grok 15s: nói hơi nhanh, chốt 0,5s cuối. Bản 30s không đổi.
+
+## 3.8.33 — Thoại 15s đủ clip (2026-12-24)
+
+- Clip 15s viết 58–66 tiếng, Grok nói hơi nhanh, chốt giỏ 0,5s cuối. Không để hết lời khoảng giây 11.
+- Bản 30s không đổi (90–105 tiếng đọc, khung linh hoạt).
+
+## 3.8.32 — Không thay thumb SKU bằng gallery (2026-12-24)
+
+- `resolveProductImageUrls` không còn fallback 7 ảnh `selectedImages` khi đã có list SKU.
+- Service worker đóng gói đúng URL panel gửi (1 thumb), không lấy gallery trong IndexedDB.
+
+## 3.8.31 — Chat Grok mới, không nhét ảnh cũ (2026-12-24)
+
+- Tab Grok luôn load chat trống trước khi đính ảnh. Không gửi vào thread đang «Suy nghĩ» với 7 ảnh gallery.
+- Có SKU thì đóng gói đúng 1 thumb; banner ghi `đóng gói 1 thumb SKU, v3.8.31`.
+
+## 3.8.30 — Gửi Grok đúng 1 thumb SKU (2026-12-24)
+
+- Đường gửi Grok không còn fallback sang 7 ảnh gallery khi đã có ô Kích thước.
+- Panel và background cùng `pickGrokProductUrls`: tối đa 1 ảnh phân loại đang chọn.
+
+## 3.8.29 — Đúng 1 ảnh phân loại đang chọn (2026-12-24)
+
+- Grok chỉ nhận thumb ô Kích thước của loại đang tick. Combo 2 chổi xám = 1 poster combo, không kèm dẹt/tròn/xanh.
+
+## 3.8.28 — Grok tự lấy ảnh ô Kích thước (2026-12-24)
+
+- Không cần bấm lại phân loại: có thumb Kích thước thì Grok bỏ gallery/infographic/ảnh nhân vật.
+- Combo xám vẫn là poster combo + dẹt/tròn xám.
+
+## 3.8.27 — Grok chỉ nhận ảnh ô Kích thước (2026-12-24)
+
+- Chọn phân loại thì Grok chỉ đính thumb ô Kích thước. Loại đơn: đúng 1 thumb. Combo xám: poster combo + dẹt/tròn xám, không gallery, infographic, loại xanh.
+- Bước 1 và Bước 3 cùng một SKU. Writer cũng nhận đúng bộ ảnh đó.
+
+## 3.8.26 — Quét lại ảnh phân loại (2026-12-24)
+
+- Nút «Quét lại ảnh phân loại» trên trang SP.
+- Scrape thumb Kích thước: không bỏ chip nhỏ, khớp dẹt/tròn/combo từ JSON + DOM.
+
+## 3.8.25 — Ảnh ô Kích thước theo phân loại (2026-12-24)
+
+- Lấy thumb từng SKU từ JSON/ô Kích thước (dẹt / tròn / combo).
+- Chọn phân loại thì ưu tiên ảnh đúng loại, bỏ thumb loại khác.
+- Trang SP: bấm phân loại hiện ngay ảnh thumb để kiểm tra tool lấy đúng.
+
+## 3.8.24 — Chỉ gửi ảnh đúng SKU sang Grok (2026-12-24)
+
+- Writer đã chọn `referencePhotos` thì Grok chỉ nhận đúng các tấm đó, không kèm ảnh loại khác (combo tròn/dẹt).
+- skipPhotos nhận tới 8 tấm. Hint bước Grok: cầm-khoe, một dáng SP.
+
+## 3.8.23 — Đổi trang phục từng vid (2026-12-22)
+
+- Khóa mặt Min; không copy áo trên ảnh nhân vật. Từng video một bộ đồ thường ngày khác.
+- Ô Trang phục nhân vật nếu điền thì vẫn dùng đúng bộ đó.
+
+## 3.8.22 — Cảnh 2 cùng nhịp Cảnh 1 (2026-12-22)
+
+- Cảnh 2 (15s) là take UGC mới: đúng SP như ảnh, đổi cảnh được, Min cầm-khoe nếu món cầm tay.
+- Không khóa phòng/form. Không bắt Grok merge hai clip.
+
+## 3.8.21 — Trả Grok về UGC cầm-khoe (2026-12-22)
+
+- Clip mẫu `export_1797939519005.mp4` là Grok cầm món tự nhiên trước khi chồng luật «đứng cạnh / không cầm».
+- Grok lại được cầm/khoe khi size và dáng món cho phép. Writer vẫn chọn thao tác nhẹ theo SKU (3.8.20).
+- Không dựng kịch 3 nhịp USB. Không để món cầm tay đứng bàn hoặc treo móc làm dáng chính.
+
+## 3.8.20 — Thao tác nhẹ theo từng món (2026-12-22)
+
+- Writer tự chọn một thao tác nhẹ đúng cách dùng SKU (cầm đèn pin, để chảo, khoe khăn). Cầm/grip được vào `sceneGoals.visual`.
+- Vẫn cấm bấm nút, tháo máy, nâng bằng dây/quai, và biến móc treo thành dáng chính cả video.
+
+## 3.8.19 — Xoay khuôn nói giá giữa các video sát nhau (2026-12-22)
+
+- Nhớ 2–3 khuôn giá gần nhất từ thoại đã lưu (`tầm` gồm khoảng/chỉ độ/mới có tầm, `chưa tới`, `gần`, `hơn … xíu`, `loanh quanh`) và chọn `variety.priceLine` ngoài các khuôn đó.
+- Writer phải dùng đúng cụm đã chọn; không chép khuôn «tầm … thôi á» từ bài khăn tắm sang SKU khác.
+
+## 3.8.18 — Điểm chính / tính năng phụ lúc gửi writer (2026-12-22)
+
+- Packet API tách `mainPoints` (lý do mua) và `sidePoints` (móc/dây treo, túi, nam châm đáy). Writer mở bài và giữa bài từ điểm chính; tính năng phụ nhắc tối đa một nhịp.
+
+## 3.8.17 — Câu giá phải nói combo/cặp/bộ (2026-12-22)
+
+- Giữ tag shop kiểu `[Combo 2 Cái]` trong tên gửi writer (không còn bị cắt như quà tặng).
+- SKU chỉ là màu vẫn lấy số lượng combo từ tiêu đề. Luật giá bắt buộc gắn «cả combo 2 cái …» vào đúng câu giá, không nói như giá 1 món.
+
+## 3.8.16 — Về lại 3.8.9 (2026-12-22)
+
+- Khôi phục nguyên bản 3.8.9 vì vid lúc đó ổn nhất: skipPhotos (lưới so sánh, infographic, chỉ hộp, variant khác, ảnh gấp khi đã có ảnh đứng), Grok nhận đủ góc SP thật còn lại (tối đa 8), không giữ combo poster, không khóa cảnh sau, không cấm stands out, không cắt còn 4 ảnh.
+- Gỡ nhịp đọc đều 3.8.10. Prompt lại chốt lời mời giỏ vào 0,5 giây cuối.
+- Ví dụ nhịp thoại vàng đổi sang bài khăn tắm đã gửi; không chép bộ năm cái hay giá chín mươi ngàn sang SKU khác.
+
+## 3.8.15 — Grok tối đa 4 ảnh identity (2026-12-22)
+
+- Lấy SP tối đa 6 ảnh. Gửi Grok tối đa 4, ưu tiên ảnh cả bộ. Bỏ collage trùng cùng một set. SP Tết không còn đẩy 8 poster giống nhau.
+
+## 3.8.14 — Writer không dựng dao đứng / so cỡ (2026-12-22)
+
+- Writer không viết “stands out”, isolate, hay VIDEO OBJECTIVE so hai cỡ dao. Mọi beat giữ nguyên layout cả bộ. Không khóa cảnh sau kiểu 3.8.12.
+
+## 3.8.13 — Giữ như 3.8.11 (2026-12-22)
+
+- Gỡ khóa cảnh sau của 3.8.12. Chọn ảnh combo và prompt giữ như 3.8.11.
+
+## 3.8.11 — Tự giữ ảnh cả bộ (2026-12-22)
+
+- Writer tự chọn ảnh combo/set: ảnh thấy đủ số món trong listing được xếp lên trước và gửi Grok, dù có chữ shop hay “mua N tặng N”. Không cần tick tay.
+- Chỉ bỏ lưới so sánh món khác, infographic che SP, hộp không hàng, màu/mẫu khác, ảnh gấp khi đã có ảnh đứng. Prompt cấm bịa thêm dụng cụ cho đủ bộ.
+
+## 3.8.10 — Nhịp đọc đều (2026-12-22)
+
+- Prompt Grok: một nhịp nói từ câu đầu tới lời mời giỏ. Không giữ cảnh mở lâu rồi đọc gấp phần sau.
+- Timestamp chỉ cắt hình, không đổi tốc độ nói. Cười im ngắn sau CTA được.
+
+## 3.8.9 — Tự bỏ poster shop khi gửi Grok (2026-12-22)
+
+- Writer đánh `skipPhotos` (lưới so sánh, infographic, chỉ hộp, variant khác, ảnh chỉ thấy lúc gấp khi đã có ảnh đứng). Đưa Grok bỏ các ảnh đó, vẫn gửi đủ góc SP thật.
+- Ưu tiên ảnh đứng/mở làm nhận diện, kể cả ảnh có thước đo. Prompt giữ outline, số chân, quai, nắp; không đổi kiểu gấp.
+
+## 3.8.8 — Một SKU, đúng số bộ phận (2026-12-22)
+
+- Lock hình cho mọi sản phẩm: một đơn vị (hoặc đúng số bộ trong listing), không nhân bản để lộ góc khác, không thêm/tháo/nhân quai–nắp–dây–chân–nút. Đồ rỗng không bịa dầu, nước, thức ăn.
+- Prompt cũ lúc gửi Grok được nâng lock này. Writer chỉ mô tả một cấu hình đã gắn.
+
+## 3.8.7 — Bỏ khoảng im cuối video (2026-12-22)
+
+- Ước nhịp Grok 3,9 tiếng/giây (trước 3,6) để số giây trong prompt khớp lúc đọc xong, không chừa 2–3 giây im sau CTA.
+- Prompt yêu cầu lời mời giỏ rơi vào 0,5 giây cuối; không giữ nụ cười câm sau thoại.
+
+## 3.8.6 — Tự xác nhận gửi Grok, không cần bấm Xóa (2026-12-22)
+
+- Hàng đợi tự bấm Gửi lại, tự gỡ chip ảnh / nút Xóa trên ô chat Grok, và nhận tin đã gửi khi ô còn @ảnh hoặc chữ rác.
+- Không còn dừng ở «Cần duyệt» chỉ vì Studio chưa thấy ô chat trống ngay sau khi bấm gửi.
+
+## 3.8.5 — Gửi đủ ảnh đã chọn sang Grok (2026-12-22)
+
+- Bước 4 gửi toàn bộ ảnh sản phẩm đã chọn, không còn cắt còn 1–3 ảnh AI đề xuất. Góc rõ xếp trước khi có chỉ số hợp lệ.
+- Thẻ Video ghi số ảnh sẽ gửi. Writer API vẫn chọn tối đa ba góc để mô tả nhận diện.
+
+## 3.8.4 — Ảnh shop làm tham chiếu (2026-12-22)
+
+- Dựng cảnh mới từ đầu, giữ đúng sản phẩm và số bộ phận. Bỏ bố cục poster, huy hiệu, chữ quảng cáo và hình sản phẩm lặp trên hộp.
+- Khi viết bằng API có ảnh, yêu cầu chọn tối đa ba góc rõ của cùng phân loại trong lần viết hiện có. Bảng Video hiển thị ảnh sẽ gửi. Đổi bộ ảnh sẽ bỏ lựa chọn tự động cũ.
+- Ưu tiên góc thấy trọn sản phẩm. Giảm cảnh thao tác nắp, quai, nút, màn hình và cảnh quay quá sát bảng điều khiển.
+
+## 3.8.3 — Creative Freedom (2026-12-22)
+
+- Dùng hướng dựng hình V6 cho cả 15 giây và 30 giây linh hoạt, giữ cấu trúc 9 mục V7. Mỗi ý thoại có mục tiêu hình ảnh. Grok tự chọn góc quay, cử chỉ và nhịp chuyển cảnh.
+- Không áp số góc quay hoặc vị trí người dẫn khi gửi prompt mới. Chế độ tách clip vẫn giữ một cú máy cho mỗi phần.
+- Phân biệt kích thước đọc bằng lời như “cỡ ba mươi nhân sáu mươi xen ti mét” với giá tiền.
+
+## 3.8.2 — Gửi đúng số giây đã ghi (2026-12-22)
+
+- Nhãn «20 giây · một video» và dòng «Create a complete 20-second…» trong Master Prompt được gửi nguyên văn sang Grok.
+- Bỏ bước kéo prompt 16–29 giây lên 30 giây lúc bấm gửi. Lời thoại và mốc cảnh không đổi.
+- Viết thoại không còn báo sai giá khi lời dùng mốc miệng đúng SKU («trăm rưỡi», «khoảng trăm tư», «chỉ độ…», «nhỉnh… một xíu») hoặc khi «mấy chục cái» chỉ là số lượng.
+
+## 3.8.1 — Giao diện trang Kịch bản bán hàng (2026-12-22)
+
+- Trang Prompt dùng cùng thẻ, nút và ô nhập với bước 1, 2 và 4.
+- Thời lượng và phong cách nằm ngay trên nút viết. Giá, nhân vật, cách mở đầu, giọng và API nằm trong «Tùy chỉnh kịch bản & API», đóng mặc định.
+- Nút viết giữ câu «Viết thoại + prompt Grok». Thời lượng hiện trên thanh chọn, không nhồi vào nhãn nút.
+- Cách viết thoại và Master Prompt V7 không đổi.
+
+## 3.8.0 — Khôi phục trang Kịch bản bán hàng và backend viết một video (2026-12-22)
+
+- Trả lại toàn bộ trang Prompt đã xóa: Kịch bản bán hàng, giá/SKU, 15 giây hoặc 30 giây linh hoạt, Character UGC / Hands-only, cách mở đầu, API OpenAI và ChatGPT Web, duyệt thoại, rồi kết quả (thoại, ngoại hình, cảnh, Master Prompt, caption).
+- Nút «Viết thoại + prompt Grok» gọi lại backend cũ: GPT chỉ viết lời thoại, Studio dựng một Master Prompt V7 cho cả video. Không còn GPT đạo diễn chia clip và góc quay.
+- Bản 30 giây linh hoạt vẫn ưu tiên khoảng 95–125 tiếng (khoảng 23–30 giây). Không cắt thoại thành các clip 8 giây.
+- Bước 4 gửi nguyên văn Master Prompt đã tạo (VIDEO OBJECTIVE hoặc Product Showcase) sang Grok, không viết lại thành lưới cảnh.
+- Giữ nhận diện video Grok đã xong từ bản 3.7.1.
+
 ## 3.7.2 — Viết trọn lời thoại trước, rồi mới chia clip theo nhịp câu (2026-12-22)
 
 - GPT đạo diễn làm theo thứ tự: (1) viết trọn lời thoại bán hàng tiếng Việt trước (fullVoiceover, thường ~85–125 âm tiết, không cắt ngắn để vừa 2 clip); (2) chia lời thoại đã hoàn chỉnh tại ranh giới câu thành số clip Grok mà lời thoại cần (thường 3–4, tối đa 5; mỗi clip ~24–38 âm tiết); (3) dựng góc quay cho từng clip theo đúng luật cảnh sản phẩm của bản 00:01.

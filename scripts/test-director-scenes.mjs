@@ -70,7 +70,7 @@ for (const n of [2, 3, 4]) {
     ok(s.grokPrompt.startsWith("Create one complete " + s.durationSec + "-second vertical 9:16"), "goal scene header");
     ok(s.grokPrompt.includes('"' + s.dialogue + '"'), "exact dialogue");
     ok(/One warm, close Southern Vietnamese female voice/.test(s.grokPrompt), "continuous Southern voice");
-    ok(words(s.grokPrompt) <= 260, "goal prompt stays readable (" + words(s.grokPrompt) + " words)");
+    ok(words(s.grokPrompt) <= 320, "goal prompt stays readable (" + words(s.grokPrompt) + " words)");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "no '" + b + "' in compact prompt");
     if (s.role === "presenter") {
       ok(s.grokPrompt.includes("\nDialogue:\n") && s.grokPrompt.includes("uploaded character photo") && s.grokPrompt.includes("attached product photo"), "presenter speaks beside the product");
@@ -106,7 +106,7 @@ if (kettle) {
   ok(fb.ok && fb.scenes.length >= 2 && fb.scenes.length <= 3, "fallback derives 2–3 scenes from the kettle prompt");
   ok(fb.totalSyllables === 115, "fallback keeps all 115 spoken syllables (" + fb.totalSyllables + ")");
   fb.scenes.forEach((s) => {
-    ok(words(s.grokPrompt) <= 260, "fallback prompt stays readable (" + words(s.grokPrompt) + " words)");
+    ok(words(s.grokPrompt) <= 350, "fallback prompt stays readable (" + words(s.grokPrompt) + " words)");
     ok(s.durationSec >= 6 && s.durationSec <= 15, "fallback duration 6–15");
     ok(s.includeCharacterPhotos === (s.role === "presenter"), "fallback includeCharacterPhotos follows role");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "fallback has no '" + b + "'");
@@ -119,7 +119,7 @@ if (kettle) {
 const grok = read("src/background/grok.js");
 ok(/msg\.compactDirectorPrompt === true && !!override/.test(grok), "grok.js detects compactDirectorPrompt");
 ok(/if \(!compactDirector\) promptText = applyVideoQualityRules\(promptText\);/.test(grok), "quality rules skipped for compact prompts");
-ok(/const fitted = compactDirector \? promptText : fitGrokDuration/.test(grok), "duration fit skipped for compact prompts");
+ok(!/fitGrokDuration/.test(grok), "Grok send keeps the duration written in the prompt");
 ok(/if \(msg\.compactDirectorPrompt === true && override\) promptText = beforeCharacterRepair;/.test(grok), "character repair undone for compact prompts");
 ok(/msg\.skipCharacterPhotos === true \|\| msg\.includeCharacterPhotos === false/.test(grok), "skipCharacterPhotos still honoured");
 ok(/useProductShots:\s*false/.test(read("src/background.js")), "saved director plan keeps GPT shots");
@@ -181,7 +181,7 @@ ok(!/withClipShots/.test(read("src/panel/state.js")), "panel does not reapply th
     ok(s.grokPrompt.startsWith("Create one complete " + s.durationSec + "-second vertical 9:16"), "clip " + s.index + " goal header");
     ok(!/Hard cut at \d+(?:\.\d+)?s\./.test(s.grokPrompt), "clip " + s.index + " does not choreograph a hard cut");
     ok(s.grokPrompt.includes("One warm, close Southern Vietnamese female voice") && s.grokPrompt.includes('"' + s.dialogue + '"'), "clip " + s.index + " keeps the Southern voice and exact dialogue");
-    ok(words(s.grokPrompt) >= 60 && words(s.grokPrompt) <= 260, "clip " + s.index + " prompt stays readable (" + words(s.grokPrompt) + " words)");
+    ok(words(s.grokPrompt) >= 60 && words(s.grokPrompt) <= 320, "clip " + s.index + " prompt stays readable (" + words(s.grokPrompt) + " words)");
     for (const b of BANNED) ok(!s.grokPrompt.includes(b), "clip " + s.index + " prompt has no '" + b + "'");
   });
   ok(r.scenes[0].shots[0].timeLabel === "0–3s" && r.scenes[0].shots[1].subject === "product" && !/turns it/.test(r.scenes[0].shots[1].angleEn), "clip 1 shots: 0–3s hook → close-up design");
@@ -227,37 +227,34 @@ ok(!/withClipShots/.test(read("src/panel/state.js")), "panel does not reapply th
   strShots.scenes[1].shots = ["Hands lift the kettle off its base", "Macro of the indicator light"];
   ok(parseAndNormalizeDirectorResponse(JSON.stringify(strShots), {}).scenes[1].shots.length === 2, "string shots accepted");
 
-  // UI: Step 3 selector removed, preview + Step 4 clip labels.
+  // UI: the sales-script page is back. Director clip code stays available for an old project.
   const html2 = read("src/sidepanel.html");
-  ok(!html2.includes('id="select-duration"') && !html2.includes('id="select-format"'), "Step 3 has no duration/scene-format selector");
-  for (const t of ["Thời lượng", "Định dạng cảnh", "GPT tự đạo diễn — Linh hoạt"]) ok(!html2.includes(t), "Step 3 no longer shows '" + t + "'");
-  ok(html2.includes('for="select-price-mode"') && html2.includes('id="input-environment"'), "price mode + environment kept in advanced options");
-  const adv = html2.indexOf('id="details-prompt-advanced"');
-  ok(adv < html2.indexOf('for="select-price-mode"'), "price mode stays inside collapsed advanced options");
+  ok(html2.includes('id="btn-generate-pack"') && html2.includes("Kịch bản bán hàng"), "Step 3 is the restored sales-script page");
+  ok(html2.includes('data-sec="15"') && html2.includes('data-sec="30"'), "15s and flexible 30s duration buttons");
+  ok(html2.includes('id="gen-price"') && html2.includes('id="video-environment"'), "price mode and environment on the restored page");
+  ok(!html2.includes('id="director-auto-hint"') && !html2.includes('id="btn-gen-api"'), "GPT Director prompt page removed");
   const pj = read("src/panel/prompt.js");
-  ok(pj.includes("export function directorModeSelected() {\n  return true;\n}"), "director mode always on");
-  ok(pj.includes("clip Grok · ") && pj.includes("góc quay · ~") && pj.includes("âm tiết/s)"), "voice preview summary pill: clips · shots · seconds · syllables · rate");
-  ok(pj.includes("director-shot-time") && pj.includes("sh.actionVi"), "voice preview lists shots with timestamps + Vietnamese descriptions");
-  ok(pj.includes('durationMode: DIRECTOR_MODE') && pj.includes("normalizeDurationChoice"), "legacy stored modes normalized to gpt-director");
+  ok(pj.includes('type: "GENERATE_PACK"') && !pj.includes("directorMode: true") && !pj.includes("durationMode: DIRECTOR_MODE"), "panel calls the writer, not the director");
   const vj = read("src/panel/video.js");
   ok(/"Gửi Clip " \+ sc\.index \+ " \(" \+ sc\.durationSec \+ "s · " \+ shots \+ " góc/.test(vj), "Step 4 buttons labelled 'Gửi Clip N (Xs · K góc …)'");
-  ok(vj.includes("compactDirectorPrompt: true"), "Step 4 sends compact 2-beat prompts");
+  ok(vj.includes("isStudioMaster") && vj.includes("compactDirectorPrompt: !!prompt"), "Step 4 sends a saved master verbatim");
 }
 
-// 5. UI integrity + gpt-director option.
+// 5. Restored writer is the default API path.
 const html = read("src/sidepanel.html");
-ok(!html.includes('id="select-duration"'), "v3.7.0: duration/scene selector removed");
-ok(html.includes('id="director-auto-hint"'), "v3.7.0: GPT Director automatic hint present");
+ok(html.includes('id="btn-generate-pack"'), "restored generate button");
+ok(!html.includes('id="director-auto-hint"'), "director hint removed from Step 3");
 for (const v of ["gpt-director", "auto-split3", "30-split3", "30-split"]) ok(!html.includes('<option value="' + v + '"'), "legacy option " + v + " removed");
-ok(html.includes('id="grok-director-scene-bar"'), "director send bar container present");
+ok(html.includes('id="grok-director-scene-bar"'), "optional clip send bar still on the video tab");
 const promptJs = read("src/panel/prompt.js");
-ok(promptJs.includes("durationMode: DIRECTOR_MODE"), "panel sends durationMode gpt-director");
-ok(promptJs.includes("directorMode: true"), "panel sends directorMode");
+ok(!promptJs.includes("directorMode: true"), "panel does not force director mode");
+ok(promptJs.includes("duration: genDuration"), "panel sends 15 or 30");
 const videoJs = read("src/panel/video.js");
-ok(videoJs.includes("compactDirectorPrompt: true") && videoJs.includes("skipCharacterPhotos: !includeCharacterPhotos"), "Step 4 sends compact prompts with photo flags");
+ok(videoJs.includes("isStudioMaster") && videoJs.includes("skipCharacterPhotos: !includeCharacterPhotos"), "verbatim master plus photo flags");
 const bg = read("src/background.js");
-ok(bg.includes('msg.durationMode === "gpt-director" || msg.directorMode === true'), "GENERATE_PACK branches to director mode");
+ok(bg.includes("const directorAlways = false"), "writer path is the default");
+ok(bg.includes('msg.durationMode === "gpt-director" || msg.directorMode === true'), "explicit director requests still branch");
 ok(bg.includes("directorScenes: plan.scenes") && bg.includes("directorRationale: plan.rationale"), "director scenes saved on the project");
-ok(JSON.parse(read("manifest.json")).version === "3.7.2" && JSON.parse(read("package.json")).version === "3.7.2", "version 3.7.2");
+ok(JSON.parse(read("manifest.json")).version === "3.8.38" && JSON.parse(read("package.json")).version === "3.8.38", "version 3.8.38");
 
 console.log("GPT Director scenes passed: " + checks + " checks.");

@@ -23,9 +23,11 @@ for (const duration of [15, 30]) {
     assert.match(req.input[0].content, /Tự chọn thứ tự kể/);
     assert.doesNotMatch(req.input[0].content, /cân nhắc năm hướng|bốn nhịp/);
     assert.equal(packet(req).openingMode, "auto");
-    assert.equal(packet(req).priceHookRequired, false);
-    assert.match(packet(req).price.rule, /Có thể mở bằng giá/);
-    assert.equal(!!req.text.format.schema.properties.sceneGoals, duration === 30);
+    // Price hook restored: auto + verified price opens with the price in sentence 1.
+    assert.equal(packet(req).priceHookRequired, true);
+    assert.match(packet(req).price.rule, /HOOK GIÁ|Câu đầu chứa đúng/);
+    assert.doesNotMatch(packet(req).price.rule, /cuối phần giữa hoặc trước câu mời giỏ/);
+    assert.ok(req.text.format.schema.properties.sceneGoals);
   }
   const oldWeb = webInstructions(duration).replace(
     "as a seller speaking directly to one customer. Let the product guide the order of ideas.",
@@ -77,12 +79,16 @@ assert.match(voiceFeedback(lines.join(" "), 30).notes.join(" "), /mã mẫu và 
 assert.match(openingFeedback(complaint).notes.join(" "), /cảm thán/);
 assert.deepEqual(openingFeedback("Chưa tới hai trăm ngàn mà có chảo chống dính rồi nè!").notes, []);
 const best = prepareNarration(raw, context);
-assert.equal(best.hook, alternate);
+// Price hook restored: an alternate opening without the price no longer replaces the first sentence.
+assert.equal(best.hook, complaint);
+// (A priced alternate is not swapped in here because this fixture already says the price in sentence 2,
+// and the swap rule never lets the price appear twice.)
 const locked = prepareNarration(raw, context, "direct");
 assert.equal(locked.voiceScript, lines.join(" "));
 const pack = assembleLocalPack(locked, context);
 assert.deepEqual(readTimelineSpeech(renderMasterPrompt(pack)), lines);
 assert.match(pack.scenes[1].visual, /separate base/);
 assert.deepEqual(pack.scenes.map(scene => scene.spoken), ["dialogue", "voiceover", "dialogue", "dialogue", "voiceover", "dialogue"]);
-assert.match(pack.scenes[3].visual, /presenter.*indicator unchanged/);
+assert.match(pack.scenes[3].visual, /indicator unchanged/);
+assert.equal(pack.scenes[3].spoken, "dialogue");
 console.log("Adaptive openings, kettle, manual locks, price selection and Web migration passed.");

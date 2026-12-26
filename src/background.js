@@ -10,7 +10,7 @@ import { webRequest, waitForWebReply } from "./core/web-flow.js";
 import { normalizeWebDirection, promptSeconds } from "./core/universal.js";
 import { readChatGptReply } from "./content/chatgpt-reply.js";
 import { appendStudioLog, readStudioLog, clearStudioLog } from "./core/studio-log.js";
-import { sleep, waitTabComplete, openOrReuseTikTokTab, showTab, openExactGrok, openQuietTab, openCleanGrokTab, focusOrOpenUrl, openChatGptTarget } from "./background/tabs.js";
+import { sleep, waitTabComplete, openOrReuseTikTokTab, openTikTokShopHome, showTab, openExactGrok, openQuietTab, openCleanGrokTab, focusOrOpenUrl, openChatGptTarget } from "./background/tabs.js";
 import { bytesToBase64, imageForModel, shrinkImageBlob, packChatGptImages, downloadUrl, downloadText, saveSelectedPack } from "./background/images.js";
 import { createGrokHandlers, projectCharacter } from "./background/grok.js";
 import { extractCharacterPhotos } from "./core/character-photos.js";
@@ -20,6 +20,8 @@ import { buildLocalDraft, loadMasterTemplate } from "./core/prompt-engine.js";
 import { suggestSelectedImages, resolveProductImageUrls } from "./core/image-filter.js";
 import { buildScriptRequest, parseScriptResponse, normalizeModel, safeApiError } from "./core/gpt-script.js";
 import { migrateOpenAIModel } from "./core/openai-model.js";
+import { pickSpokenPriceStyle, variedPriceInstruction, recentPriceFamilies, priceStyleFamily } from "./core/voice-price.js";
+import { detectPack, comboPriceInstruction } from "./core/combo-pack.js";
 import {
   buildNarrationRequest,
   buildNarrationExpandRequest,
@@ -417,6 +419,26 @@ async function requestStage(body, apiKey, usage, stage, timeoutMs = 270000) {
   return { text: extractOutputText(data), model: data.model || body.model };
 }
 
+// v3.8.0: spoken price guidance for the GPT Director, same rules as the main writer.
+function directorPriceGuide(product, msg, history = []) {
+  const selection = {
+    skuIndex: msg.usePagePrice ? "" : msg.skuIndex,
+    confirmedSkuPrice: msg.confirmedSkuPrice,
+    usePagePrice: !!msg.usePagePrice,
+  };
+  const price = resolvePriceMode(product, msg.priceMode || "auto", selection);
+  if (price.speak === "none") return "Không nhắc giá trong phần thoại.";
+  if (price.speak === "exact") return "Nếu nói giá, đọc đúng số tiền " + price.shown + ".";
+  if (price.speak === "soft") return "Nhắc đúng một lần «" + price.phrase + "» trong phần thoại.";
+  const avoid = recentPriceFamilies(history);
+  const line = pickSpokenPriceStyle(price.shown, Math.random, avoid);
+  const base = line ? variedPriceInstruction(line, price.shown, null, avoid) : "Không nhắc giá trong phần thoại.";
+  const combo = line ? comboPriceInstruction(detectPack(product, {
+    skuName: price.selectedSku, skuIndex: selection.skuIndex, usePagePrice: selection.usePagePrice,
+  })) : "";
+  return combo ? base + " " + combo : base;
+}
+
 async function generationContext(msg, project, product, model) {
   const requestedFormat = msg.format || "auto";
   const faceless = requestedFormat === "hands" || requestedFormat === "pov" || requestedFormat === "product";
@@ -516,6 +538,7 @@ async function generateDirectorPack(msg, apiKey, project, product) {
     const variant = appearanceSkuLabel(product.skus?.[msg.skuIndex]?.name);
     const body = buildDirectorPrompts(product, {
       variant, model, images, sendImages, hasCharacter, environment: context.settings?.environment || "",
+      priceGuide: directorPriceGuide(product, msg, context.history),
     });
     if (msg.requestId) chrome.runtime.sendMessage({ type: "GENERATION_PROGRESS", requestId: msg.requestId, stage: "director" }).catch(() => {});
     log("[gpt] director start " + project.productId + " model=" + model + " images=" + images.length);
@@ -575,9 +598,8 @@ async function generatePackLocked(msg) {
   const project = await getProject(msg.productId);
   if (!project?.product) return { ok: false, error: "Chưa có sản phẩm trong dự án." };
   const product = { ...project.product, productId: project.productId };
-  // v3.7.0: GPT Director (multi-shot clips) is the only Step 3 API workflow; any legacy duration
-  // mode (15, 30, 30-split, 30-split3, auto-split3) sent by older panels is normalized to it.
-  const directorAlways = true;
+  // Prompt page restored: narration + one local Master Prompt. Director runs only if a caller still asks for it.
+  const directorAlways = false;
   if (directorAlways || msg.durationMode === "gpt-director" || msg.directorMode === true) {
     return generateDirectorPack(msg, apiKey, project, product);
   }
@@ -708,6 +730,7 @@ async function generatePackLocked(msg) {
     const imageCount = productImageCount + characterImageCount;
     // Match the writer's visual ideas to the approved lines without a separate director call.
     const pack = assembleLocalPack(script, { product, character, price, settings: context.settings });
+    if (context.settings.writerPhotos && pack.hasProductPhotos) pack.referenceSource = urls;
     pack.characterLock = character?.lock || "";
     pack.pace = msg.pace || "balanced";
     pack.continuityLock = msg.continuityLock !== false;
@@ -755,6 +778,7 @@ async function generatePackLocked(msg) {
       camera: pack.cameraNotes,
       cta: scenes.length ? scenes[scenes.length - 1].dialogue : "",
       format: pack.format,
+      priceFamily: priceStyleFamily(pack.voiceScript) || "",
       at: new Date().toISOString(),
     };
     const prompts = {
@@ -866,7 +890,7 @@ async function produceOnWeb(project, panel = null) {
     const projectUrl = raw ? chatgptProjectUrl(raw) : "https://chatgpt.com/";
     if (!projectUrl || /\/c\//.test(new URL(projectUrl).pathname)) throw new Error("Dùng link GPT Project hoặc để trống để mở chat mới.");
     if (settings.grokTargetUrl && !targetUrl) throw new Error("Kiểm tra link Grok/Muse đã lưu (chỉ grok.com hoặc muse.ai).");
-    const urls = resolveProductImageUrls(project.product, panel?.imageUrls ?? project.selectedImages, 6);
+    const urls = resolveProductImageUrls(project.product, panel?.imageUrls ?? project.selectedImages, 8);
     if (!urls.length) throw new Error("Chưa có ảnh sản phẩm để gửi.");
     await progress("Đã lấy sản phẩm. Đang chuẩn bị " + urls.length + " ảnh cho ChatGPT…");
     const packed = await packChatGptImages(urls);
@@ -1224,6 +1248,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   };
 
+  if (msg.type === "OPEN_TIKTOK_SHOP") {
+    return reply(openTikTokShopHome());
+  }
+
   if (msg.type === "FETCH_PRODUCT") {
     return reply(fetchFromPanel(msg.link, { waitMs: msg.waitMs || DEFAULT_WAIT_MS }));
   }
@@ -1321,7 +1349,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!urls.length) {
         return { ok: false, error: "Ảnh đã chọn không thuộc sản phẩm này. Chọn lại trong gallery." };
       }
-      const saved = await setSelectedImages(msg.productId, urls);
+      const saved = await setSelectedImages(msg.productId, urls, msg.skuIndex);
       await chrome.storage.local.set({ lastProduct: saved.product, lastProjectId: saved.productId });
       return { ok: true, project: saved, scrubbed: urls.length !== (msg.urls || []).length };
     })());
@@ -1522,6 +1550,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 environment: pack.environment,
                 camera: pack.cameraNotes,
                 cta: (pack.scenes || []).at(-1)?.dialogue || row.cta,
+                priceFamily: priceStyleFamily(pack.voiceScript) || row.priceFamily,
               }
             : row
         );

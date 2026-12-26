@@ -34,6 +34,23 @@ export async function waitTabComplete(tabId, timeoutMs = 45000) {
   return chrome.tabs.get(tabId);
 }
 
+export const TIKTOK_SHOP_HOME = "https://www.tiktok.com/shop";
+
+export async function openTikTokShopHome() {
+  const existing = await chrome.tabs.query({
+    url: ["https://www.tiktok.com/shop*", "https://shop.tiktok.com/*"],
+  });
+  const hit = existing.find((tab) => tab?.id);
+  if (hit?.id) {
+    await showTab(hit.id);
+    return { ok: true, tabId: hit.id, reused: true, url: hit.url || TIKTOK_SHOP_HOME };
+  }
+  const tabId = await openOrReuseTikTokTab(TIKTOK_SHOP_HOME);
+  await waitTabComplete(tabId);
+  await showTab(tabId);
+  return { ok: true, tabId, reused: false, url: TIKTOK_SHOP_HOME };
+}
+
 export async function openOrReuseTikTokTab(url) {
   const key = "studioTabId";
   const stored = await chrome.storage.session.get(key);
@@ -87,34 +104,20 @@ export async function openCleanGrokTab(savedTarget, tabs) {
   const kind = videoChatKind(savedTarget);
   const fresh = grokFreshChatUrl(savedTarget)
     || (kind === "muse" ? "https://muse.ai/thread/new" : "https://grok.com/");
-  // v3.1.2: a custom Grok Project / bot link only reuses a tab on that same project/bot.
-  // Unrelated /imagine or other-project tabs are left alone; otherwise open the exact target.
   const custom = isCustomGrokTarget(savedTarget);
   const existing = custom
     ? pickGrokTabForTarget(tabs, savedTarget)
     : (tabs.find((tab) => tab?.id && !tab.active) || tabs.find((tab) => tab?.id));
   if (existing?.id) {
-    const cur = String(existing.url || "");
-    let onConvo = false;
-    try {
-      const path = new URL(cur).pathname || "";
-      onConvo = kind === "muse"
-        ? (/^\/thread\//i.test(path) && !/\/thread\/new\/?$/i.test(path))
-        : (/\/(?:c|chat|conversation)\//i.test(cur) || /[?&](?:chat|conversation)=/i.test(cur));
-    } catch {
-      onConvo = /\/(?:c|chat|conversation|thread)\//i.test(cur);
-    }
-    const same = cur.split("#")[0].replace(/\/$/, "") === fresh.replace(/\/$/, "");
-    if (onConvo || !same) {
-      await chrome.tabs.update(existing.id, { url: fresh, active: false });
-      await waitTabComplete(existing.id);
-      await sleep(1200);
-    } else {
-      await chrome.tabs.update(existing.id, { active: false });
-    }
+    // Wipe the old thread (7 leftover product thumbs) before filling.
+    await chrome.tabs.update(existing.id, { url: "about:blank", active: true }).catch(() => {});
+    await sleep(200);
+    await chrome.tabs.update(existing.id, { url: fresh, active: true });
+    await waitTabComplete(existing.id);
+    await sleep(1200);
     return existing.id;
   }
-  const created = await chrome.tabs.create({ url: fresh, active: false });
+  const created = await chrome.tabs.create({ url: fresh, active: true });
   await waitTabComplete(created.id);
   await sleep(1200);
   return created.id;

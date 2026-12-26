@@ -1,708 +1,989 @@
 /**
- * Step 3: Master Prompt V7 generation (OpenAI API, ChatGPT Web, manual/clipboard paste with V7 validation).
+ * Step 3: Kịch bản bán hàng.
+ * GPT writes the Vietnamese sales speech. Studio builds one Master Prompt V7 locally.
  */
 
-import { $, setBanner, showToast } from "./dom.js";
-import { refreshTenSecondSendLabels, refreshDirectorSendBar } from "./video.js";
-import { state, sendBg, switchTab, notifyStateChange, onStateChange, activeCharacter, currentDirectorPlan, currentMasterPromptText } from "./state.js";
+import { $, esc, setBanner, showToast } from "./dom.js";
+import { state, sendBg, switchTab, onStateChange, notifyStateChange, activeCharacter } from "./state.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
-import { inspectClipboardPrompt } from "../core/clipboard-prompt.js";
-import { splitPromptIntoTwoScenes, splitPromptIntoThreeScenes, extractVoiceoverPreview } from "../core/split-scenes.js";
-import { directorPlanStats } from "../core/director-scenes.js";
+import { applySkuIdentityPhotos } from "./images.js";
+import { identityImagesForSku, skuPhotosForGrok } from "../core/image-filter.js";
+import {
+  speechTarget,
+  countSpeech,
+  speechSeconds,
+  voiceFeedback,
+  speechSentences,
+  swapOpening,
+  OPENINGS,
+  PRICE_HOOK_STYLES,
+  priceHookStyleFor,
+} from "../core/sales-voice.js";
 
-/**
- * v3.7.0: the scene/duration mode selector is gone. GPT Director (multi-shot clips) is the single
- * automatic workflow, so any stored legacy choice (15, 30, 30-split, 30-split3, auto-split3) is
- * normalized to "gpt-director". The legacy split helpers stay exported for compatibility.
- */
-export const DIRECTOR_MODE = "gpt-director";
-export function normalizeDurationChoice() {
-  return DIRECTOR_MODE;
-}
-export function selectedDurationSeconds() {
-  return 30;
-}
-export function splitModeSelected() {
-  return false;
-}
-export function splitThreeModeSelected() {
-  return false;
-}
-export function autoSplitThreeSelected() {
-  return false;
-}
-/** v3.7.0: GPT Director is always on. */
-export function directorModeSelected() {
-  return true;
-}
+const TAKE_NAMES = { direct: "Bản 1", conversation: "Bản 2", benefit: "Bản 3" };
+const STYLE_HINTS = {
+  hybrid: "Ưu tiên đúng sản phẩm · Ảnh shop chỉ làm tham chiếu. Dựng cảnh mới, người dẫn đứng bên cạnh khi phù hợp.",
+  hands: "Ưu tiên đúng sản phẩm · Tay chỉ đỡ khi cần. Không gửi ảnh nhân vật.",
+};
 
-export { currentDirectorPlan };
+let genDuration = 30;
+let openingChoice = "auto";
+let priceHookStyle = "rotate";
+let videoStyle = "hybrid";
+let voiceDraft = null;
+let shownToken = "";
+let skuKey = "";
+let charKey = "";
+let fillingCharacters = false;
+let inspected = null;
+let lastRequests = null;
 
-function directorRoleTag(scene) {
-  return scene.role === "presenter" && scene.includeCharacterPhotos !== false ? "Nhân vật" : "Cận SP · chỉ gửi ảnh SP";
-}
-
-function fmtRate(n) {
-  return (Math.round(n * 10) / 10).toFixed(1);
+function speechTargetLabel(preset) {
+  const range = speechTarget(preset);
+  return range.flexible ? `${range.preferredMin}–${range.preferredMax}` : `${range.min}–${range.max}`;
 }
 
-/** e.g. "3 clip Grok · 6 góc quay · ~24s · 92 âm tiết (~3.8 âm tiết/s)" */
-function directorBadgeText(plan) {
-  const st = directorPlanStats(plan.scenes);
-  const who = plan.source === "gpt" ? "" : "Từ Master Prompt · ";
-  return who + st.clipCount + " clip Grok · " + st.totalShots + " góc quay · ~" + st.totalDurationSec + "s · "
-    + st.totalSyllables + " âm tiết (~" + fmtRate(st.syllablesPerSecond) + " âm tiết/s)";
+function usageSummary(usage) {
+  if (!usage || (!Object.keys(usage.stages || {}).length && !usage.reused)) return "";
+  const price = (usd) => (usd == null ? "chưa rõ phí" : `~$${Number(usd).toFixed(4)}`);
+  const parts = [];
+  if (usage.reused) parts.push("Dùng lại lời thoại");
+  if (usage.stages?.narration) parts.push(`Viết thoại ${price(usage.stages.narration.usd)}`);
+  if (usage.stages?.["narration-expand"]) parts.push(`Bổ sung ý ${price(usage.stages["narration-expand"].usd)}`);
+  parts.push(`Tổng lần này ${price(usage.usd)} (${usage.input || 0} token vào, ${usage.output || 0} ra)`);
+  return parts.join(" · ") + ".";
 }
 
-function clipTitle(sc) {
-  const shots = Array.isArray(sc.shots) ? sc.shots.length : 1;
-  return "Clip " + sc.index + " · " + sc.durationSec + "s · " + shots + " góc · " + (sc.label || "");
+function persist(partial) {
+  Object.assign(state.settings, partial);
+  chrome.storage.local.set(partial).catch(() => {});
 }
 
-function shotLine(sc) {
-  const row = document.createElement("div");
-  row.className = "director-shots";
-  (sc.shots || []).forEach((sh, i) => {
-    if (i > 0) {
-      const arrow = document.createElement("span");
-      arrow.className = "director-shot-arrow";
-      arrow.textContent = "→";
-      row.appendChild(arrow);
+function syncDurationChrome() {
+  const sec = genDuration === 15 ? 15 : 30;
+  genDuration = sec;
+  for (const item of document.querySelectorAll("#panel-prompt .dur-btn[data-sec]")) {
+    const on = Number(item.dataset.sec) === sec;
+    item.classList.toggle("active", on);
+    item.setAttribute("aria-pressed", String(on));
+  }
+  const chip = $("speech-target");
+  if (chip) chip.textContent = `Gợi ý ${speechTargetLabel(sec)} tiếng`;
+  const hint = $("duration-hint");
+  if (hint) {
+    hint.textContent = sec === 30
+      ? "Ưu tiên 23–30 giây. Ít dữ kiện có thể ngắn hơn, nhiều ý hữu ích có thể dài hơn 30 giây."
+      : "Thoại 58–66 tiếng, nói hơi nhanh cho đủ 15 giây. Áp dụng cho API, ChatGPT Web và bot.";
+  }
+  const extra = $("expand-cost-hint");
+  if (extra) extra.hidden = sec !== 30;
+  const gen = $("btn-generate-pack");
+  if (gen && !gen.disabled) gen.textContent = "Viết thoại + prompt Grok";
+}
+
+function syncStyleUi() {
+  for (const item of document.querySelectorAll("#style-options .dur-btn")) {
+    const on = item.dataset.style === videoStyle;
+    item.classList.toggle("active", on);
+    item.setAttribute("aria-pressed", String(on));
+  }
+  const hint = $("style-hint");
+  if (hint) hint.textContent = STYLE_HINTS[videoStyle] || STYLE_HINTS.hybrid;
+  const pick = $("gen-character-pick");
+  if (pick) pick.disabled = videoStyle === "hands";
+}
+
+function syncHooks() {
+  for (const button of document.querySelectorAll("#hook-options [data-hook]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.hook === openingChoice));
+  }
+  const wrap = $("price-hook-wrap");
+  const showPrice = openingChoice === "price";
+  if (wrap) wrap.hidden = !showPrice;
+  for (const button of document.querySelectorAll("#price-hook-options [data-price-hook]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.priceHook === priceHookStyle));
+  }
+  const hint = $("hook-hint");
+  if (!hint) return;
+  hint.textContent = showPrice
+    ? (PRICE_HOOK_STYLES[priceHookStyle]?.hint || "")
+    : (OPENINGS[openingChoice] || "");
+}
+
+function renderChannel(channel) {
+  const web = channel === "web";
+  const api = $("prompt-channel-api");
+  const webBox = $("prompt-channel-web");
+  if (api) api.hidden = web;
+  if (webBox) webBox.hidden = !web;
+  for (const btn of document.querySelectorAll("#prompt-channel .channel-btn")) {
+    btn.classList.toggle("is-active", btn.dataset.channel === (web ? "web" : "api"));
+  }
+  const hint = $("channel-hint");
+  if (hint) {
+    hint.textContent = web
+      ? "Gửi gói sản phẩm sang GPT Project, chờ Master Prompt, rồi Đưa Grok. Không cần khóa API."
+      : "Dán khóa OpenAI → Viết thoại + prompt Grok. Bot Telegram dùng API khi tắt «Tự động ChatGPT Web».";
+  }
+}
+
+function renderProduct() {
+  const project = state.currentProject;
+  const product = project?.product;
+  const name = $("gen-product");
+  if (name) {
+    const title = String(product?.title || "").split(/\.\s+/)[0];
+    name.textContent = title || "Chưa có sản phẩm";
+    name.title = product?.title || "";
+  }
+  const meta = $("gen-meta");
+  if (meta) meta.textContent = [product?.priceDisplay || product?.price, product?.sold].filter(Boolean).join(" · ");
+  const skuImgs = identityImagesForSku(product, state.selectedSkuIndex);
+  const images = skuImgs.length ? skuImgs : (project?.selectedImages || []);
+  const photo = $("gen-cover");
+  const src = images[0] || "";
+  if (photo) {
+    photo.hidden = !src;
+    if (src) photo.src = src;
+    else photo.removeAttribute("src");
+  }
+  const imageBtn = $("gen-images");
+  if (imageBtn) {
+    imageBtn.textContent = images.length > 6
+      ? `Dùng 6/${images.length} ảnh đầu`
+      : images.length ? `${images.length} ảnh đã chọn` : "Chọn ảnh";
+  }
+  renderSku(product, project);
+  renderCharacters();
+  renderPricePreview();
+}
+
+function renderSku(product, project) {
+  const select = $("gen-sku");
+  if (!select) return;
+  const skus = Array.isArray(product?.skus) ? product.skus : [];
+  const pagePrice = String(product?.priceDisplay || product?.price || "").trim();
+  const key = `${product?.productId || ""}|${project?.fetchId || ""}|${skus.length}|${pagePrice}|${state.selectedSkuIndex}`;
+  if (key === skuKey && select.options.length) return;
+  skuKey = key;
+  const previous = select.value;
+  select.replaceChildren(new Option("Chọn loại muốn quảng bá", ""));
+  if (pagePrice) select.add(new Option(`Sản phẩm gốc · ${pagePrice}`, "page"));
+  const seen = new Set();
+  for (let i = 0; i < skus.length; i += 1) {
+    const sku = skus[i];
+    const rowKey = `${sku.name || ""}|${sku.price || ""}`;
+    if (seen.has(rowKey)) continue;
+    seen.add(rowKey);
+    const price = sku.priceSource === "sku" && sku.price ? ` · ${sku.price}` : " · giá cần kiểm tra";
+    select.add(new Option(`${sku.name || `SKU ${i + 1}`}${price}`, String(i)));
+  }
+  const saved = project?.prompts?.pack?.usePagePrice ? "page" : project?.prompts?.pack?.selectedSkuIndex;
+  const want = (state.selectedSkuIndex !== "" && state.selectedSkuIndex != null)
+    ? String(state.selectedSkuIndex)
+    : previous || (saved != null && saved !== "" ? String(saved) : "");
+  if ([...select.options].some((opt) => opt.value === want)) select.value = want;
+  else if (pagePrice) select.value = "page";
+  else if (seen.size === 1) {
+    select.value = [...select.options].find((opt) => opt.value && opt.value !== "page")?.value || "";
+  }
+  syncSkuPrice();
+}
+
+function syncSkuPrice() {
+  const select = $("gen-sku");
+  const product = state.currentProject?.product;
+  const input = $("gen-sku-price");
+  const confirm = $("gen-sku-confirm");
+  const pagePrice = String(product?.priceDisplay || product?.price || "").trim();
+  const page = select?.value === "page" || !select?.value;
+  const label = $("gen-sku-price-label");
+  const confirmLabel = $("gen-sku-confirm-label");
+  if (page) {
+    if (label) label.hidden = true;
+    if (confirmLabel) confirmLabel.hidden = true;
+    const caption = $("gen-sku-price-caption");
+    if (caption) caption.textContent = "Giá đang hiện trên trang";
+    if (input) {
+      input.value = pagePrice;
+      input.readOnly = true;
     }
-    const chip = document.createElement("span");
-    chip.className = "director-shot" + (sh.subject === "presenter" ? " director-shot-presenter" : "");
-    const t = document.createElement("span");
-    t.className = "director-shot-time";
-    t.textContent = sh.timeLabel || sh.timeRange || "";
-    chip.append(t, document.createTextNode(": " + (sh.actionVi || "")));
-    row.appendChild(chip);
-  });
-  return row;
-}
-
-let lastDirectorVoiceText = "";
-
-function renderDirectorVoicePreview() {
-  const body = $("voice-preview-body");
-  const badge = $("voice-preview-badge");
-  if (!body) return;
-  const plan = currentDirectorPlan();
-  body.textContent = "";
-  lastDirectorVoiceText = "";
-  if (!plan.ok || !plan.scenes.length) {
-    const p = document.createElement("p");
-    p.id = "voice-preview-empty";
-    p.className = "muted-xs";
-    p.textContent = "Bấm Tạo Prompt để tạo kịch bản với 7 cảnh quay sản phẩm.";
-    body.appendChild(p);
-    if (badge) { badge.textContent = "0 âm tiết"; badge.className = "chip"; }
+    if (confirm) confirm.checked = false;
+    renderPricePreview();
     return;
   }
-  if (badge) { badge.textContent = directorBadgeText(plan); badge.className = "chip chip-success"; }
-  if (plan.rationale) {
-    const r = document.createElement("p");
-    r.className = "director-rationale";
-    r.textContent = plan.rationale;
-    body.appendChild(r);
+  const sku = product?.skus?.[Number(select.value)];
+  const trusted = !!(sku && sku.priceSource === "sku" && sku.price);
+  if (label) label.hidden = !sku || trusted;
+  if (confirmLabel) confirmLabel.hidden = !sku || trusted;
+  if (input) {
+    input.value = trusted ? sku.price || "" : "";
+    input.readOnly = trusted;
   }
-  const lines = [];
-  for (const sc of plan.scenes) {
-    const wrap = document.createElement("div");
-    wrap.className = "director-scene-block";
-    const head = document.createElement("div");
-    head.className = "director-scene-head";
-    const title = document.createElement("span");
-    title.className = "director-scene-title";
-    title.textContent = clipTitle(sc);
-    const role = document.createElement("span");
-    role.className = "chip director-role" + (sc.includeCharacterPhotos ? " chip-accent" : "");
-    role.textContent = directorRoleTag(sc);
-    const syl = document.createElement("span");
-    const sylN = sc.syllables || 0;
-    syl.className = sylN > Math.floor((sc.durationSec || 8) * 4.3) ? "chip chip-warn" : "chip chip-success";
-    syl.textContent = sylN + " âm tiết";
-    head.append(title, role, syl);
-    const shots = shotLine(sc);
-    const d = document.createElement("div");
-    d.className = "director-dialogue";
-    d.textContent = sc.dialogue || "";
-    wrap.append(head, shots, d);
-    body.appendChild(wrap);
-    lines.push("Clip " + sc.index + " (" + sc.durationSec + "s): " + (sc.dialogue || ""));
-  }
-  lastDirectorVoiceText = lines.join("\n");
+  if (confirm) confirm.checked = false;
+  renderPricePreview();
 }
 
-function renderDirectorDrawer() {
-  const on = directorModeSelected();
-  const splitBox = $("split-scenes-box");
-  let host = document.getElementById("director-scenes-drawer");
-  if (!on) {
-    host?.remove();
-    return;
-  }
-  if (!host && splitBox) {
-    host = document.createElement("div");
-    host.id = "director-scenes-drawer";
-    host.className = "split-box space-top";
-    splitBox.parentNode.insertBefore(host, splitBox);
-  }
-  if (!host) return;
-  splitBox?.classList.add("hidden");
-  host.textContent = "";
-  const plan = currentDirectorPlan();
-  const head = document.createElement("div");
-  head.className = "split-scene-head";
-  const t = document.createElement("span");
-  t.className = "split-scene-title";
-  t.textContent = "Prompt Grok cho từng clip";
-  const b = document.createElement("span");
-  b.className = plan.ok ? "chip chip-accent" : "chip";
-  b.textContent = plan.ok ? plan.scenes.length + " clip · " + directorPlanStats(plan.scenes).totalShots + " góc" : "Chưa có";
-  head.append(t, b);
-  host.appendChild(head);
-  for (const sc of plan.scenes) {
-    const card = document.createElement("div");
-    card.className = "director-scene-block";
-    const h = document.createElement("div");
-    h.className = "director-scene-head split-scene-head";
-    const title = document.createElement("span");
-    title.className = "director-scene-title split-scene-title";
-    title.textContent = clipTitle(sc);
-    const wc = document.createElement("span");
-    wc.className = "chip chip-success";
-    const words = String(sc.grokPrompt || "").split(/\s+/).filter(Boolean).length;
-    wc.textContent = words + " từ";
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "btn btn-ghost btn-sm director-copy-btn";
-    copy.textContent = "Sao chép Clip " + sc.index;
-    copy.dataset.scene = String(sc.index);
-    h.append(title, wc, copy);
-    const ta = document.createElement("textarea");
-    ta.className = "split-text director-prompt-text";
-    ta.rows = 6;
-    ta.readOnly = true;
-    ta.value = sc.grokPrompt || "";
-    card.append(h, ta);
-    host.appendChild(card);
-  }
+function renderPricePreview() {
+  const el = $("price-preview");
+  if (!el) return;
+  const mode = $("gen-price")?.value || "soft_price";
+  const labels = {
+    auto: "AI tự chọn cách nói giá theo dữ liệu trang.",
+    soft_price: "Nói kiểu «chưa tới» hoặc «tầm». Không đọc đúng số.",
+    exact_price: "Đọc đúng giá của loại đã chọn, sau khi kiểm tra trên TikTok.",
+    no_price: "Không nhắc giá trong lời thoại.",
+  };
+  el.textContent = labels[mode] || labels.soft_price;
 }
 
-
-const ROLE_TITLES_10 = [
-  "Cảnh 1 · 10s · Nhân vật mở hook",
-  "Cảnh 2 · 10s · Cận SP (chỉ gửi ảnh SP)",
-  "Cảnh 3 · 10s · Nhân vật chốt CTA",
-];
-
-let lastSplit = { ok: false, scene1: "", scene2: "", stats: null };
-export function currentSplitScenes() {
-  return lastSplit;
+function renderCharacters() {
+  const select = $("gen-character-pick");
+  if (!select) return;
+  const project = state.currentProject;
+  const key = state.characters.map((c) => `${c.id}:${extractCharacterPhotos(c).length}`).join(",")
+    + `|${project?.characterId || ""}|${project?.characterDisabled ? 1 : 0}`;
+  if (key === charKey) return;
+  charKey = key;
+  fillingCharacters = true;
+  select.replaceChildren(new Option("Không lộ mặt", ""));
+  for (const character of state.characters) {
+    const photos = extractCharacterPhotos(character).length;
+    const mark = character.isDefault ? " ★" : "";
+    select.add(new Option(`${character.name || "Nhân vật"}${mark} · ${photos} ảnh`, character.id));
+  }
+  const want = project?.characterDisabled ? "" : (project?.characterId || activeCharacter()?.id || "");
+  if ([...select.options].some((opt) => opt.value === want)) select.value = want;
+  fillingCharacters = false;
+  syncStyleUi();
 }
 
-export function refreshSplitScenes() {
-  const text = $("textarea-master-prompt")?.value?.trim() || "";
-  const three = splitThreeModeSelected();
-  const auto = autoSplitThreeSelected();
-  const r = text
-    ? (three ? splitPromptIntoThreeScenes(text, { autoDuration: auto }) : splitPromptIntoTwoScenes(text))
-    : { ok: false, scene1: "", scene2: "", scene3: "", stats: null, reason: "empty" };
-  lastSplit = r;
-  const count = three ? 3 : 2;
-  const warnAt = auto ? 48 : three ? 38 : 58;
-  const durs = three && r.ok ? (r.stats.sceneDurations || [10, 10, 10]) : [10, 10, 10];
-  $("split-scene3-card")?.classList.toggle("hidden", !three);
-  const title = $("split-scenes-title");
-  if (title) title.textContent = auto ? "Prompt chi tiết từng cảnh — 3 cảnh, tự tính giây" : three ? "Prompt chi tiết từng cảnh — 3 cảnh × 10s (= 30s)" : "Prompt chi tiết từng cảnh — 2 cảnh × 15s (= 30s)";
-  const texts = [r.scene1, r.scene2, r.scene3];
-  const syls = r.ok
-    ? (three ? r.stats.sceneSyllables : [r.stats.scene1Syllables, r.stats.scene2Syllables])
-    : [0, 0, 0];
-  for (let i = 1; i <= 3; i += 1) {
-    const ta = $("textarea-scene" + i);
-    if (ta) ta.value = r.ok ? (texts[i - 1] || "") : "";
-    const t = $("split-scene" + i + "-title");
-    if (t) t.textContent = three ? ROLE_TITLES_10[i - 1].replace(" · 10s · ", ` · ${durs[i - 1]}s · `) : `Cảnh ${i} (15s)`;
-    const b = $("split-scene" + i + "-badge");
-    if (b) {
-      if (r.ok && i <= count) {
-        b.textContent = auto ? `${syls[i - 1]} âm tiết · ${durs[i - 1]}s` : `~${syls[i - 1]} tiếng`;
-        b.className = syls[i - 1] > warnAt ? "chip chip-warn" : "chip chip-success";
-      } else {
-        b.textContent = "0 tiếng";
-        b.className = "chip";
+function characterPayload() {
+  if (videoStyle === "hands") return null;
+  const picked = $("gen-character-pick")?.value;
+  if (!picked) return null;
+  const person = state.characters.find((c) => c.id === picked) || activeCharacter();
+  const images = extractCharacterPhotos(person).slice(0, 2);
+  if (!images.length) return null;
+  return { name: person?.name || "", lock: person?.characterLock || person?.lock || "", images };
+}
+
+function collectSettings() {
+  const project = state.currentProject;
+  if (!project?.productId) throw new Error("Lấy sản phẩm trước.");
+  const priceMode = $("gen-price")?.value || "soft_price";
+  const skuValue = $("gen-sku")?.value || "";
+  const usePagePrice = !skuValue || skuValue === "page";
+  const skuIndex = usePagePrice ? "" : skuValue;
+  const pagePrice = String(project.product?.priceDisplay || project.product?.price || "").trim();
+  const skus = project.product?.skus || [];
+  let confirmedSkuPrice = usePagePrice ? pagePrice : "";
+  if (!usePagePrice && priceMode === "exact_price") {
+    const sku = skus[Number(skuIndex)];
+    const trusted = sku?.priceSource === "sku" && !!sku?.price;
+    if (!trusted) {
+      const entered = $("gen-sku-price")?.value?.trim() || "";
+      const amount = Number(entered.replace(/[^\d]/g, ""));
+      if (!Number.isFinite(amount) || amount <= 0 || !$("gen-sku-confirm")?.checked) {
+        throw new Error("Nhập giá của đúng SKU trên TikTok và đánh dấu đã kiểm tra.");
       }
+      confirmedSkuPrice = entered;
+    } else {
+      confirmedSkuPrice = sku.price;
     }
   }
-  const badge = $("split-scenes-badge");
-  const note = $("split-scenes-note");
-  if (r.ok) {
-    if (badge) { badge.textContent = auto ? `Tổng ~${r.stats.totalDurationSec}s (${durs.join("s + ")}s)` : `Tổng ~${r.stats.totalSyllables} tiếng`; badge.className = "chip chip-accent"; }
-    if (note) {
-      const used = syls.slice(0, count);
-      const max = Math.max(...used);
-      const heavyIdx = used.indexOf(max) + 1;
-      if (max > warnAt) {
-        note.textContent = auto
-          ? `Cảnh ${heavyIdx} có ~${max} tiếng — dài hơn mức 15 giây đọc kịp (≤ 48). Nên rút gọn lời thoại của cảnh đó.`
-          : three
-          ? `Kịch bản khá dài cho 10 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng, nên ≤ 38). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`
-          : `Kịch bản khá dài cho 15 giây mỗi cảnh (Cảnh ${heavyIdx} ~${max} tiếng). Nên rút gọn lời thoại còn khoảng 90–105 tiếng cho cả 30 giây để Grok đọc kịp.`;
-      } else {
-        note.textContent = auto
-          ? `Mỗi cảnh là 1 cú máy liên tục, số giây tự tính theo lời thoại (${durs.join("s + ")}s = ${r.stats.totalDurationSec}s): Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm chỉ có tay (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.`
-          : three
-          ? "Mỗi cảnh là 1 cú máy liên tục 10 giây: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm chỉ có tay (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA — ghép lại thành video 30 giây."
-          : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
-      }
-    }
-  } else {
-    if (badge) {
-      badge.textContent = !text ? "Chưa có prompt" : `Cần prompt có đủ lời thoại để tách ${count} cảnh`;
-      badge.className = "chip";
-    }
-    if (note) {
-      note.textContent = auto
-        ? "Mỗi cảnh là 1 cú máy liên tục, số giây tự tính theo lời thoại (6–15 giây mỗi cảnh)."
-        : three
-        ? "Mỗi cảnh là 1 cú máy liên tục 10 giây — ghép Cảnh 1 + Cảnh 2 + Cảnh 3 thành video 30 giây."
-        : "Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.";
-    }
-  }
-  refreshSplitSendBars();
-  refreshVoiceoverPreview();
-  refreshTenSecondSendLabels();
-  if (currentMasterPromptText().startsWith("GPT đạo diễn")) renderDirectorVoicePreview();
-
-  renderDirectorDrawer();
-  refreshDirectorSendBar();
-  return r;
-}
-
-/** Show the matching Grok send buttons in Step 4. */
-export function refreshSplitSendBars() {
-  if (directorModeSelected()) {
-    for (const id of ["grok-split-send-bar", "grok-split-send-note", "grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.add("hidden");
-    return;
-  }
-  const three = splitThreeModeSelected();
-  for (const id of ["grok-split-send-bar", "grok-split-send-note"]) $(id)?.classList.toggle("hidden", three);
-  for (const id of ["grok-split3-send-bar", "grok-split3-send-note"]) $(id)?.classList.toggle("hidden", !three);
-}
-
-async function copyScene(part) {
-  const r = refreshSplitScenes();
-  const three = splitThreeModeSelected();
-  const text = part === 3 ? r.scene3 : part === 2 ? r.scene2 : r.scene1;
-  if (!r.ok || !text) {
-    showToast("Chưa tách được cảnh từ Master Prompt.", "warning");
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    const secs = three ? (r.stats?.sceneDurations?.[part - 1] || 10) : 15;
-    showToast(`Đã sao chép Cảnh ${part} (${secs}s)!`, "success");
-  } catch {
-    const ta = $("textarea-scene" + part);
-    ta?.focus();
-    ta?.select();
-    setBanner("Không sao chép được tự động. Hãy nhấn Ctrl+C để sao chép.", "warning");
-  }
-}
-
-
-// v3.3.1: Vietnamese voiceover preview ("Lời thoại tiếng Việt — Check nhanh") above the Master Prompt.
-let lastVoicePreview = null;
-
-function currentDurationMode() {
-  return DIRECTOR_MODE;
-}
-
-export function refreshVoiceoverPreview() {
-  const box = $("voice-preview-box");
-  const body = $("voice-preview-body");
-  if (!box || !body) return null;
-  const text = $("textarea-master-prompt")?.value?.trim() || "";
-  const pv = extractVoiceoverPreview(text, currentDurationMode());
-  lastVoicePreview = pv;
-  const badge = $("voice-preview-badge");
-  body.textContent = "";
-  if (pv.empty) {
-    const p = document.createElement("p");
-    p.id = "voice-preview-empty";
-    p.className = "muted-xs";
-    p.textContent = pv.placeholder;
-    body.appendChild(p);
-    if (badge) { badge.textContent = "0 âm tiết"; badge.className = "chip"; }
-    return pv;
-  }
-  if (badge) {
-    badge.textContent = pv.auto
-      ? `${pv.totalSyllables} âm tiết · Tổng ~${pv.auto.totalDurationSec}s (${pv.auto.sceneDurations.join("s + ")}s)`
-      : `${pv.totalSyllables} âm tiết · ~${pv.estimatedSeconds}s / ${pv.target}s`;
-    badge.className = pv.overBudget ? "chip chip-warn" : "chip chip-success";
-    badge.title = pv.overBudget
-      ? (pv.auto ? "Có cảnh dài hơn mức 15 giây đọc kịp (> 48 âm tiết)." : "Lời thoại dài hơn thời lượng — Grok có thể đọc không kịp câu chốt.")
-      : "Lời thoại nằm trong thời lượng.";
-  }
-  const multi = pv.blocks.length > 1;
-  for (const block of pv.blocks) {
-    const wrap = document.createElement("div");
-    wrap.className = "voice-block";
-    if (multi || pv.mode === "30" || pv.mode === "15") {
-      const head = document.createElement("div");
-      head.className = "voice-block-head";
-      const title = document.createElement("span");
-      title.className = "voice-block-title";
-      title.textContent = block.title;
-      head.appendChild(title);
-      if (multi) {
-        const b = document.createElement("span");
-        b.className = block.over ? "chip chip-warn" : "chip chip-success";
-        b.textContent = pv.auto ? `${block.syllables} âm tiết · ${block.durationSec}s` : `~${block.syllables} âm tiết`;
-        head.appendChild(b);
-      }
-      wrap.appendChild(head);
-    }
-    for (const l of block.lines) {
-      const row = document.createElement("div");
-      row.className = "voice-line";
-      const time = document.createElement("span");
-      time.className = "voice-time";
-      time.textContent = l.time;
-      const txt = document.createElement("span");
-      txt.className = "voice-text";
-      const lab = document.createElement("span");
-      lab.className = "voice-label";
-      lab.textContent = l.label === "Voiceover" ? "VO" : "NV";
-      lab.title = l.label === "Voiceover" ? "Voiceover (chỉ giọng đọc)" : "Dialogue (nhân vật nói)";
-      txt.appendChild(lab);
-      txt.appendChild(document.createTextNode(l.text));
-      row.appendChild(time);
-      row.appendChild(txt);
-      wrap.appendChild(row);
-    }
-    body.appendChild(wrap);
-  }
-  return pv;
-}
-
-async function copyVoiceover() {
-  if (currentMasterPromptText().startsWith("GPT đạo diễn")) {
-    renderDirectorVoicePreview();
-    if (!lastDirectorVoiceText) { showToast("Chưa có lời thoại để sao chép.", "warning"); return; }
-    try { await navigator.clipboard.writeText(lastDirectorVoiceText); showToast("Đã sao chép lời thoại tiếng Việt!", "success"); }
-    catch { setBanner("Không sao chép được tự động. Hãy bôi đen lời thoại và nhấn Ctrl+C.", "warning"); }
-    return;
-  }
-  const pv = refreshVoiceoverPreview();
-  if (!pv || pv.empty || !pv.fullText) {
-    showToast("Chưa có lời thoại để sao chép.", "warning");
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(pv.fullText);
-    showToast("Đã sao chép lời thoại tiếng Việt!", "success");
-  } catch {
-    setBanner("Không sao chép được tự động. Hãy bôi đen lời thoại và nhấn Ctrl+C.", "warning");
-  }
-}
-
-let renderedDraft;
-function renderPromptFields() {
-  const p = state.currentProject;
-  const taPrompt = $("textarea-master-prompt");
-  const taCaption = $("textarea-caption");
-  const badge = $("prompt-source-badge");
-  const draft = p?.prompts?.localDraft || p?.prompts?.videos?.[0] || null;
-
-  const text = draft?.masterPrompt || p?.prompts?.masterPrompt || "";
-  const caption = draft?.caption ?? p?.prompts?.pack?.caption ?? "";
-  const switched = !renderedDraft || renderedDraft.id !== p?.productId || renderedDraft.fetchId !== p?.fetchId;
-  if (taPrompt && (switched || renderedDraft.text !== text)) taPrompt.value = text;
-  if (taCaption && (switched || renderedDraft.caption !== caption)) taCaption.value = caption;
-  renderedDraft = { id: p?.productId, fetchId: p?.fetchId, text, caption };
-  if (badge) {
-    const src = draft?.source || (p?.prompts?.pack ? "api" : "");
-    const labels = {
-      chatgpt_web: "ChatGPT Web",
-      api: "OpenAI API",
-      panel: "Chỉnh tay",
-      saved_prompt: "Prompt đã lưu",
-      clipboard: "Clipboard",
-      gpt_director: "GPT đạo diễn",
-    };
-    badge.textContent = labels[src] || (taPrompt?.value?.trim() ? "Đã có Prompt" : "Chưa có");
-    badge.className = taPrompt?.value?.trim() ? "chip chip-success" : "chip";
-  }
-}
-
-function promptCharacterPayload() {
-  const c = activeCharacter();
-  if (!c) return null;
-  return { name: c.name || "", lock: c.lock || c.characterLock || "", images: extractCharacterPhotos(c) };
-}
-
-function promptDirectionOptions() {
   return {
-    duration: selectedDurationSeconds(),
-    format: state.settings.videoStyle || "auto",
-    priceMode: $("select-price-mode")?.value || state.settings.priceMode || "auto",
-    environment: $("input-environment")?.value?.trim() || state.settings.environment || "",
-    skuIndex: state.selectedSkuIndex,
-    confirmedSkuPrice: state.confirmedSkuPrice,
+    voiceStyle: $("voice-style")?.value || "",
+    voiceSamples: $("voice-samples")?.value || "",
+    environment: $("video-environment")?.value?.trim() || "",
+    outfit: $("video-outfit")?.value?.trim() || "",
+    writerPhotos: $("writer-photos") ? $("writer-photos").checked : true,
+    imageUrls: (() => {
+      const proj = { ...project, selectedSkuIndex: skuIndex !== "" ? skuIndex : project.selectedSkuIndex };
+      const skuImgs = skuPhotosForGrok(proj);
+      return (skuImgs.length ? skuImgs : project.selectedImages || []).filter(Boolean).slice(0, 8);
+    })(),
+    fetchId: project.fetchId,
+    productId: project.productId,
+    format: videoStyle === "hands" ? "hands" : "hybrid",
+    hook: openingChoice,
+    priceHookStyle: priceHookStyleFor(priceHookStyle),
+    priceMode,
+    skuIndex,
+    confirmedSkuPrice,
+    usePagePrice,
+    niche: "general",
+    duration: genDuration,
+    pace: "balanced",
+    continuityLock: true,
   };
 }
 
-function showClipboardPreview(text, reason) {
-  state.pendingClipboardText = text;
-  const box = $("clipboard-preview-box");
-  const reasonEl = $("clipboard-preview-reason");
-  const preEl = $("clipboard-preview-text");
-  if (reasonEl) reasonEl.textContent = reason;
-  if (preEl) preEl.textContent = text.slice(0, 600) + (text.length > 600 ? "\n..." : "");
-  box?.classList.remove("hidden");
+function showResultTab(name) {
+  for (const btn of document.querySelectorAll("#panel-prompt .result-tab")) {
+    const on = btn.dataset.result === name;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  }
+  for (const pane of document.querySelectorAll("#panel-prompt .result-pane")) {
+    pane.hidden = pane.id !== `result-${name}`;
+  }
 }
 
-function hideClipboardPreview() {
-  state.pendingClipboardText = "";
-  $("clipboard-preview-box")?.classList.add("hidden");
+function renderTimeline(pack) {
+  const timeline = $("result-timeline");
+  if (!timeline) return;
+  timeline.replaceChildren();
+  const scenes = pack?.scenes || [];
+  if (!scenes.length) {
+    timeline.innerHTML = `<p class="hint">Chưa có phân cảnh.</p>`;
+    return;
+  }
+  scenes.forEach((scene, index) => {
+    const card = document.createElement("div");
+    card.className = "scene-card";
+    const head = document.createElement("p");
+    head.className = "scene-range";
+    head.textContent = `${scene.start ?? "?"}–${scene.end ?? "?"}s · ${scene.beat || "Cảnh " + (index + 1)}`;
+    const visual = document.createElement("p");
+    visual.className = "hint";
+    visual.textContent = scene.visual || "";
+    const line = document.createElement("p");
+    line.textContent = scene.dialogue || "";
+    card.append(head, visual, line);
+    timeline.appendChild(card);
+  });
 }
 
-async function saveMasterPrompt(masterPrompt, source = "panel") {
-  const p = state.currentProject;
-  if (!p?.productId) {
-    setBanner("Chọn sản phẩm ở Bước 1 trước khi lưu prompt.", "warning");
-    return false;
+function renderAnalysis(pack) {
+  const analysis = $("result-analysis-body");
+  if (!analysis || !pack) return;
+  analysis.innerHTML = `
+    <div class="analysis-block"><h3>Sản phẩm</h3><p>${esc(pack.productName || "")}</p></div>
+    <div class="analysis-block"><h3>Nhu cầu mua</h3><p>${esc(pack.buyerNeed || "")}</p></div>
+    <div class="analysis-block"><h3>Điểm bán</h3><p>${esc(pack.sellingPoint || "")}</p></div>
+    <div class="analysis-block"><h3>Thời lượng</h3><p>${esc(String(pack.duration || pack.durationSec || ""))} giây · ${esc(pack.format || "")}</p></div>
+    <div class="analysis-block"><h3>Câu mở</h3><p>${esc(pack.hook || "")}</p></div>`;
+}
+
+function renderLook(pack) {
+  const look = $("result-look-body");
+  if (!look || !pack) return;
+  const scenes = (pack.scenes || []).map((scene, index) =>
+    `<p><strong>${esc(scene.beat || "Cảnh " + (index + 1))}</strong><br>${esc(scene.visual || "")}</p>`).join("");
+  look.innerHTML = `<p>${esc(pack.productIdentityLock || "Chưa có khóa sản phẩm.")}</p>
+    <p class="hint">${esc(pack.environment || "")}</p>${scenes}`;
+}
+
+function renderCompliance(pack) {
+  const list = $("compliance-list");
+  if (!list) return;
+  list.replaceChildren();
+  for (const row of pack?.compliance || []) {
+    const li = document.createElement("li");
+    li.className = row.status || "warn";
+    const strong = document.createElement("strong");
+    strong.textContent = `${row.status || "warn"} · ${row.item || ""}`;
+    li.append(strong, document.createTextNode(" " + (row.note || "")));
+    list.appendChild(li);
   }
-  const text = String(masterPrompt || "").trim();
-  if (!text) {
-    setBanner("Master Prompt đang trống.", "warning");
-    return false;
+  const watched = $("btn-watched");
+  if (watched) {
+    watched.textContent = pack?.watched ? "Đã xác nhận xem video" : "Tôi đã xem video render";
+    watched.disabled = !!pack?.watched;
   }
-  const duration = selectedDurationSeconds();
-  const caption = $("textarea-caption")?.value?.trim() || "";
+}
+
+/** v3.7.3: quick voiceover check under "Chỉnh lời thoại" — words, estimated seconds, pace, review notes. */
+function updateVoiceCheck() {
+  const field = $("voice-script");
+  const help = $("voice-help");
+  const review = $("voice-review");
+  if (!field || !help) return;
+  const text = String(field.value || "").trim();
+  const pack = state.currentProject?.prompts?.pack;
+  const preset = Number(pack?.duration) === 15 ? 15 : (Number(genDuration) === 15 ? 15 : 30);
+  const count = countSpeech(text);
+  if (!count) {
+    help.textContent = "";
+    if (review) { review.textContent = ""; review.hidden = true; }
+    return;
+  }
+  const seconds = speechSeconds(text, preset);
+  const pace = seconds ? Math.round((count / seconds) * 10) / 10 : 0;
+  help.textContent = count + " tiếng · ước tính ~" + seconds + "s · ~" + String(pace).replace(".", ",") + " tiếng/s · " + speechSentences(text).length + " câu";
+  if (review) {
+    let notes = [];
+    try { notes = voiceFeedback(text, preset).notes || []; } catch (_) { notes = []; }
+    review.textContent = notes.join("\n");
+    review.hidden = !notes.length;
+  }
+}
+
+function revealSavedPack() {
+  const project = state.currentProject;
+  const draft = String(project?.prompts?.localDraft?.masterPrompt || "");
+  const pack = project?.prompts?.pack;
+  const box = $("gen-results");
+  const promptEl = $("master-prompt");
+  if (!project || !draft) {
+    if (box && promptEl && !promptEl.value.trim()) box.hidden = true;
+    const jump = $("jump-results");
+    if (jump && !draft) jump.hidden = true;
+    return;
+  }
+  const token = `${project.productId}|${project.fetchId}|${draft.length}|${pack?.variantId || ""}`;
+  if (token === shownToken) return;
+  shownToken = token;
+  if (promptEl && document.activeElement !== promptEl) promptEl.value = draft;
+  const caption = String(project.prompts?.localDraft?.caption || pack?.caption || "");
+  const cap = $("caption-out");
+  if (cap && document.activeElement !== cap) cap.value = caption;
+  const tags = $("caption-tags");
+  if (tags && document.activeElement !== tags) tags.value = (pack?.hashtags || []).join(" ");
+  const voice = $("voice-script");
+  if (voice && document.activeElement !== voice && Array.isArray(pack?.scenes)) {
+    voice.value = pack.scenes.map((scene) => scene.dialogue || "").join("\n");
+  }
+  updateVoiceCheck();
+  const summary = $("result-summary");
+  if (summary) summary.textContent = pack?.duration ? `${pack.duration} giây · một video` : "Prompt đã lưu";
+  renderTimeline(pack);
+  renderAnalysis(pack);
+  renderLook(pack);
+  renderCompliance(pack);
+  if (box) box.hidden = false;
+  const jump = $("jump-results");
+  if (jump) jump.hidden = false;
+  const hasLook = !!String(pack?.productIdentityLock || "").trim() || (pack?.scenes || []).some((scene) => scene.visual);
+  showResultTab("voice"); // v3.7.3: open the voiceover check first
+}
+
+function closeVoiceDraft() {
+  voiceDraft = null;
+  const box = $("voice-draft");
+  if (box) box.hidden = true;
+  const text = $("draft-text");
+  if (text) text.value = "";
+  $("draft-options")?.replaceChildren();
+  const review = $("draft-review");
+  if (review) review.replaceChildren();
+  const status = $("draft-status");
+  if (status) status.textContent = "";
+}
+
+function updateDraftMeter() {
+  if (!voiceDraft) return;
+  const text = $("draft-text")?.value || "";
+  const preset = voiceDraft.script.requestedDuration ?? genDuration;
+  const { count, notes } = voiceFeedback(text, preset);
+  const first = speechSentences(text)[0];
+  const meter = $("draft-meter");
+  if (meter) {
+    const timing = (preset === 15 ? "" : `Ước tính ${speechSeconds(text, preset)} giây · `) + "Gợi ý " + speechTargetLabel(preset);
+    meter.textContent = [`Mở ${countSpeech(first)} tiếng · Tổng ${count} · ${timing}`, ...(notes || [])].join("\n");
+  }
+  const approve = $("draft-approve");
+  if (approve) approve.disabled = !count;
+  const pair = voiceDraft.script.openingOptions?.[voiceDraft.choice];
+  const alt = pair?.includes(first) && pair.find((line) => line !== first);
+  const swap = $("draft-swap");
+  if (swap) swap.hidden = !alt || swapOpening(text, alt) === text;
+  const altEl = $("draft-alt");
+  if (altEl) altEl.textContent = alt || "";
+}
+
+function chooseDraft(key) {
+  if (!voiceDraft) return;
+  voiceDraft.choice = key;
+  for (const button of document.querySelectorAll("#draft-options button")) {
+    button.setAttribute("aria-pressed", String(key === button.dataset.choice));
+  }
+  const field = $("draft-text");
+  if (field) field.value = voiceDraft.edits[key] || "";
+  updateDraftMeter();
+}
+
+function showVoiceDraft(draft) {
+  closeVoiceDraft();
+  const script = draft.script;
+  const edits = Object.fromEntries(Object.entries(script.voiceOptions || {}).map(([key, lines]) => [
+    key,
+    Array.isArray(lines) ? lines.join(" ") : String(lines || ""),
+  ]));
+  voiceDraft = { ...draft, edits };
+  const until = new Date(draft.expires).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  const note = $("draft-note");
+  if (note) note.textContent = `Chưa tạo Master Prompt. Duyệt trước ${until}. Studio chia cảnh theo đoạn bạn chọn, không gọi GPT dựng cảnh.`;
+  const host = $("draft-options");
+  for (const row of script.voiceReview || []) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.choice = row.key;
+    button.className = "voice-option" + (row.selected ? " recommended" : "");
+    const name = document.createElement("span");
+    name.className = "take-title";
+    name.textContent = TAKE_NAMES[row.key] || row.key;
+    const count = document.createElement("span");
+    count.className = "take-count";
+    count.textContent = ` ${countSpeech(edits[row.key] || "")} tiếng`;
+    name.appendChild(count);
+    const intro = document.createElement("span");
+    intro.className = "take-preview";
+    intro.textContent = (edits[row.key] || "").match(/^.*?[.!?…](?=\s|$)/u)?.[0] || edits[row.key] || "";
+    button.append(name, intro);
+    button.addEventListener("click", () => chooseDraft(row.key));
+    host?.appendChild(button);
+  }
+  const review = $("draft-review");
+  if (review) {
+    review.textContent = (script.voiceReview || []).map((row, index) =>
+      `${index + 1}. ${TAKE_NAMES[row.key] || row.key}${row.selected ? " (mặc định)" : ""}`).join("\n");
+  }
+  const box = $("voice-draft");
+  if (box) {
+    box.hidden = false;
+    box.scrollIntoView({ block: "start" });
+  }
+  chooseDraft(script.voiceChoice || script.voiceReview?.find((row) => row.selected)?.key || "direct");
+}
+
+function inspectRequest(body, label) {
+  inspected = body;
+  const status = $("inspect-status");
+  if (status) status.textContent = `${label} · ${body?.model || ""}`;
+  const field = $("inspect-json");
+  const mode = $("inspect-part")?.value || "data";
+  if (!field || !body) return;
+  if (mode === "body") field.value = JSON.stringify(body, null, 2);
+  else if (mode === "schema") field.value = JSON.stringify(body.text?.format, null, 2);
+  else if (mode === "instructions") field.value = body.input?.[0]?.content || "";
+  else {
+    try { field.value = JSON.stringify(JSON.parse(body.input?.[1]?.content?.[0]?.text || "{}"), null, 2); }
+    catch { field.value = body.input?.[1]?.content?.[0]?.text || ""; }
+  }
+  const wrap = $("inspect-body");
+  if (wrap) wrap.hidden = false;
+}
+
+async function generateContent(mode) {
+  const approving = mode === "approve";
+  const reviewFirst = mode === "review";
+  if (approving && !voiceDraft) return;
+  const project = state.currentProject;
+  if (!project?.productId) {
+    setBanner("Lấy sản phẩm trước.", "warning");
+    return;
+  }
+  const skuImgs = skuPhotosForGrok(project);
+  if (!(skuImgs.length || project.selectedImages?.length)) {
+    setBanner("Chọn ảnh sản phẩm trước. GPT cần ảnh trong request.", "warning");
+    return;
+  }
+  let settings;
+  try {
+    settings = collectSettings();
+  } catch (error) {
+    setBanner(error.message, "warning");
+    const usage = $("gen-usage");
+    if (usage) usage.textContent = error.message;
+    return;
+  }
+  const person = characterPayload();
+  const btn = $(approving ? "draft-approve" : reviewFirst ? "btn-write-only" : "btn-generate-pack");
+  const previousLabel = btn?.textContent || "";
+  const lock = ["btn-generate-pack", "btn-write-only", "draft-approve", "draft-text"]
+    .map((id) => $(id))
+    .filter((el) => el && !el.disabled);
+  for (const el of lock) el.disabled = true;
+  const usage = $(approving ? "draft-status" : "gen-usage");
+  const requestId = crypto.randomUUID();
+  const onProgress = (message) => {
+    if (message?.type !== "GENERATION_PROGRESS" || message.requestId !== requestId) return;
+    const building = message.stage === "prompt" || message.stage === "direction";
+    if (btn) btn.textContent = building ? "Đang tạo prompt Grok…" : "Đang viết thoại…";
+    const text = building
+      ? (message.reused ? "Dùng lại lời thoại đã lưu. " : "Đã chọn lời thoại. ") + "Đang dựng Master Prompt theo ảnh."
+      : message.stage === "narration-expand"
+        ? "Đang bổ sung ý từ thông tin sản phẩm…"
+        : "Đang viết một bản thoại.";
+    if (usage) usage.textContent = text;
+    setBanner(text, "info");
+  };
+  chrome.runtime.onMessage.addListener(onProgress);
+  onProgress({ type: "GENERATION_PROGRESS", requestId, stage: approving ? "prompt" : "narration" });
+  try {
+    const last = await sendBg({
+      type: "GENERATE_PACK",
+      requestId,
+      ...settings,
+      reviewFirst,
+      approved: approving ? {
+        ticket: voiceDraft.ticket,
+        choice: voiceDraft.choice,
+        text: $("draft-text")?.value || "",
+      } : undefined,
+      character: person,
+    });
+    if (!last?.ok) {
+      const errorText = last?.error || "GPT không trả kết quả. Thử lại.";
+      if (usage) usage.textContent = [errorText, usageSummary(last?.usage)].filter(Boolean).join(" ");
+      setBanner(errorText, "error");
+      return;
+    }
+    if (last.draft) {
+      if (usage) usage.textContent = `${last.model || ""} · ${usageSummary(last.usage)}`.trim();
+      lastRequests = last.requests || null;
+      showVoiceDraft(last.draft);
+      setBanner("Đã viết xong. Chọn hoặc sửa lời thoại trước khi tạo prompt Grok.", "success");
+      return;
+    }
+    closeVoiceDraft();
+    if (last.project) state.currentProject = last.project;
+    shownToken = "";
+    notifyStateChange();
+    lastRequests = last.requests || null;
+    const productImages = last.productImageCount ?? last.imageCount ?? 0;
+    const characterImages = last.characterImageCount || 0;
+    const sent = characterImages
+      ? `Đã gửi ${productImages} ảnh sản phẩm và ${characterImages} ảnh nhân vật.`
+      : `Đã gửi ${productImages} ảnh sản phẩm. Không gửi ảnh nhân vật.`;
+    const usageEl = $("gen-usage");
+    if (usageEl) usageEl.textContent = `${last.model || ""} · ${sent} ${usageSummary(last.usage)}`.trim();
+    const warn = (last.warnings || []).join(" ");
+    setBanner(warn || `Đã tạo một video. ${sent}`, warn ? "warning" : "success");
+    $("gen-results")?.scrollIntoView({ block: "start" });
+  } catch (error) {
+    const errorText = `Tạo prompt bị ngắt: ${error?.message || error}`;
+    if (usage) usage.textContent = errorText;
+    setBanner(errorText, "error");
+  } finally {
+    chrome.runtime.onMessage.removeListener(onProgress);
+    for (const el of lock) el.disabled = false;
+    if (btn) btn.textContent = previousLabel;
+    syncDurationChrome();
+  }
+}
+
+async function copyText(text, okMessage) {
+  const value = String(text || "").trim();
+  if (!value) {
+    setBanner("Chưa có nội dung để sao chép.", "warning");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast(okMessage, "success");
+  } catch {
+    setBanner("Không sao chép được. Hãy chọn nội dung rồi nhấn Ctrl+C.", "warning");
+  }
+}
+
+async function savePastedPrompt(text) {
+  const project = state.currentProject;
+  const value = String(text || "").trim();
+  if (!project?.productId) {
+    setBanner("Lấy sản phẩm trước.", "warning");
+    return;
+  }
+  if (value.length < 80) {
+    setBanner("Prompt còn quá ngắn. Dán Master Prompt rồi lưu.", "warning");
+    return;
+  }
   const res = await sendBg({
-    type: "SAVE_MASTER_PROMPT",
-    productId: p.productId,
-    masterPrompt: text,
-    caption,
-    duration,
-    source,
+    type: "CAPTURE_CHATGPT_PROMPT",
+    productId: project.productId,
+    fetchId: project.fetchId,
+    clipboardText: value,
+    duration: genDuration,
   });
   if (!res?.ok) {
-    setBanner(res?.error || "Không lưu được Master Prompt.", "error");
-    return false;
+    setBanner(res?.error || "Chưa lưu được prompt.", "error");
+    return;
+  }
+  const updated = await sendBg({ type: "GET_PROJECT", productId: project.productId });
+  if (updated?.project) state.currentProject = updated.project;
+  shownToken = "";
+  notifyStateChange();
+  setBanner(res.message || "Đã lưu prompt.", "success");
+}
+
+async function sendWeb(toGrok) {
+  const project = state.currentProject;
+  if (!project?.productId) {
+    setBanner("Lấy sản phẩm trước.", "warning");
+    return;
+  }
+  let settings;
+  try { settings = collectSettings(); }
+  catch (error) {
+    setBanner(error.message, "warning");
+    return;
+  }
+  const status = $("gpt-send-status");
+  if (status) status.textContent = toGrok ? "Đang gửi ChatGPT, rồi chờ để đưa Grok…" : "Đang mở GPT Project…";
+  setBanner(status?.textContent || "Đang mở ChatGPT…", "info");
+  const targetUrl = $("chatgpt-project-url")?.value?.trim() || state.settings.chatgptProjectUrl;
+  if (targetUrl) persist({ chatgptProjectUrl: targetUrl });
+  const res = await sendBg({
+    type: "PREPARE_GPT_WEB",
+    productId: project.productId,
+    fetchId: project.fetchId,
+    imageUrls: settings.imageUrls,
+    toGrok,
+    duration: settings.duration,
+    format: settings.format,
+    priceMode: settings.priceMode,
+    environment: settings.environment,
+    outfit: settings.outfit,
+    voiceStyle: settings.voiceStyle,
+    voiceSamples: settings.voiceSamples,
+    usePagePrice: settings.usePagePrice,
+    skuIndex: settings.skuIndex,
+    confirmedSkuPrice: settings.confirmedSkuPrice,
+    targetUrl,
+    character: characterPayload(),
+    systemPrompt: $("gpt-web-system")?.value || "",
+  });
+  const message = res?.message || res?.error || (res?.ok ? "Đã gửi." : "Không gửi được sang ChatGPT.");
+  if (status) status.textContent = message;
+  setBanner(message, res?.ok ? "success" : "error");
+  if (res?.ok && toGrok) {
+    const updated = await sendBg({ type: "GET_PROJECT", productId: project.productId });
+    if (updated?.project) {
+      state.currentProject = updated.project;
+      shownToken = "";
+      notifyStateChange();
+    }
+  }
+}
+
+function onPromptClick(event) {
+  const dur = event.target.closest?.(".dur-btn[data-sec]");
+  if (dur) {
+    const sec = Number(dur.dataset.sec);
+    if (sec !== 15 && sec !== 30) return;
+    genDuration = sec;
+    persist({ videoDuration: sec });
+    syncDurationChrome();
+    return;
+  }
+  const style = event.target.closest?.("#style-options [data-style]");
+  if (style) {
+    videoStyle = style.dataset.style === "hands" ? "hands" : "hybrid";
+    persist({ videoStyle });
+    syncStyleUi();
+    return;
+  }
+  const hook = event.target.closest?.("#hook-options [data-hook]");
+  if (hook) {
+    openingChoice = hook.dataset.hook || "auto";
+    syncHooks();
+    return;
+  }
+  const priceHook = event.target.closest?.("#price-hook-options [data-price-hook]");
+  if (priceHook) {
+    priceHookStyle = priceHookStyleFor(priceHook.dataset.priceHook);
+    persist({ priceHookStyle });
+    syncHooks();
+    return;
+  }
+  const channel = event.target.closest?.(".channel-btn");
+  if (channel) {
+    const next = channel.dataset.channel === "web" ? "web" : "api";
+    persist({ promptChannel: next });
+    renderChannel(next);
+    return;
+  }
+  const tab = event.target.closest?.(".result-tab");
+  if (tab?.dataset.result) {
+    showResultTab(tab.dataset.result);
+    return;
+  }
+  const id = event.target.closest?.("button")?.id;
+  if (id === "btn-generate-pack") generateContent("auto");
+  else if (id === "btn-write-only") generateContent("review");
+  else if (id === "draft-approve") generateContent("approve");
+  else if (id === "draft-dismiss") closeVoiceDraft();
+  else if (id === "draft-reset" && voiceDraft) {
+    const field = $("draft-text");
+    if (field) field.value = voiceDraft.script.voiceOptions?.[voiceDraft.choice]?.join?.(" ") || voiceDraft.edits[voiceDraft.choice] || "";
+    field?.dispatchEvent(new Event("input"));
+  } else if (id === "draft-swap") {
+    const field = $("draft-text");
+    if (!field) return;
+    field.value = swapOpening(field.value, $("draft-alt")?.textContent || "");
+    field.dispatchEvent(new Event("input"));
+  } else if (id === "prompt-photo" || id === "gen-images") switchTab("images");
+  else if (id === "jump-results") $("gen-results")?.scrollIntoView({ block: "start" });
+  else if (id === "back-to-setup") $("panel-prompt")?.scrollIntoView({ block: "start" });
+  else if (id === "to-video") switchTab("video");
+  else if (id === "btn-copy-prompt") copyText($("master-prompt")?.value, "Đã sao chép Master Prompt.");
+  else if (id === "copy-voice") {
+    const cleanVoice = String($("voice-script")?.value || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
+    copyText(cleanVoice, "Đã sao chép lời thoại.");
+  }
+  else if (id === "btn-copy-look") copyText($("result-look-body")?.innerText, "Đã sao chép ngoại hình.");
+  else if (id === "clear-style") {
+    const field = $("voice-style");
+    if (field) field.value = "";
+    persist({ voiceStyle: "" });
+  } else if (id === "clear-voice-samples") {
+    const field = $("voice-samples");
+    if (field) field.value = "";
+    persist({ voiceSamples: "" });
+  } else if (id === "btn-gpt-web") sendWeb(false);
+  else if (id === "btn-gpt-to-grok") sendWeb(true);
+  else if (id === "btn-save-pasted-prompt") savePastedPrompt($("gpt-prompt-paste")?.value);
+  else if (id === "btn-capture-gpt-reply") captureGptReply();
+  else if (id === "preview-writer") previewWriter();
+  else if (id === "copy-input") copyText($("inspect-json")?.value, "Đã sao chép.");
+  else if (id === "btn-watched") markWatched();
+  else if (id === "btn-studio-log-clear") {
+    const log = $("studio-log");
+    if (log) log.value = "";
+  }
+}
+
+function onPromptChange(event) {
+  const id = event.target?.id;
+  if (id === "gen-sku") {
+    syncSkuPrice();
+    const v = event.target?.value;
+    if (v && v !== "page") {
+      state.selectedSkuIndex = v;
+      const skuSel = document.getElementById("select-sku");
+      if (skuSel) skuSel.value = v;
+      applySkuIdentityPhotos(v);
+    }
+  }
+  if (id === "gen-price") {
+    persist({ priceMode: event.target.value || "soft_price" });
+    renderPricePreview();
+  }
+  if (id === "gen-character-pick" && !fillingCharacters) {
+    const project = state.currentProject;
+    if (!project?.productId) return;
+    sendBg({
+      type: "ASSIGN_CHARACTER",
+      productId: project.productId,
+      characterId: event.target.value || null,
+    }).then((res) => {
+      if (res?.project) {
+        state.currentProject = res.project;
+        charKey = "";
+        notifyStateChange();
+      }
+    });
+  }
+  if (id === "gpt-model-prompt") persist({ openaiModel: event.target.value.trim() || "gpt-6.2-sol" });
+  if (id === "writer-photos") persist({ writerPhotos: !!event.target.checked });
+  if (id === "inspect-part" && inspected) inspectRequest(inspected, "Xem trước");
+}
+
+function onPromptInput(event) {
+  const id = event.target?.id;
+  if (id === "draft-text" && voiceDraft) {
+    voiceDraft.edits[voiceDraft.choice] = event.target.value;
+    updateDraftMeter();
+  }
+  if (id === "voice-script") updateVoiceCheck();
+  if (id === "voice-style") persist({ voiceStyle: event.target.value });
+  if (id === "voice-samples") persist({ voiceSamples: event.target.value });
+  if (id === "video-environment") persist({ environment: event.target.value.trim() });
+  if (id === "video-outfit") persist({ outfit: event.target.value.trim() });
+  if (id === "gpt-key-prompt") {
+    const key = event.target.value.trim();
+    persist({ openaiApiKey: key });
+    const settingsKey = $("input-openai-key");
+    if (settingsKey && document.activeElement !== settingsKey) settingsKey.value = key;
+  }
+  if (id === "master-prompt") notifyStateChange();
+}
+
+async function previewWriter() {
+  const status = $("inspect-status");
+  if (status) status.textContent = "Đang đọc dữ liệu dự án…";
+  try {
+    const result = await sendBg({ ...collectSettings(), type: "PREVIEW_NARRATION" });
+    if (!result?.ok) throw new Error(result?.error || "Không đọc được dữ liệu.");
+    inspectRequest(result.writer, "Xem trước lượt viết thoại");
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  }
+}
+
+async function captureGptReply() {
+  const clicked = await sendBg({ type: "CLICK_CHATGPT_COPY" });
+  const raw = String(clicked?.text || "").trim();
+  if (!raw) {
+    setBanner(clicked?.error || "Chưa lấy được nội dung. Hãy Sao chép trên ChatGPT rồi dán vào ô.", "warning");
+    return;
+  }
+  const paste = $("gpt-prompt-paste");
+  if (paste) paste.value = raw;
+  await savePastedPrompt(raw);
+}
+
+async function markWatched() {
+  const project = state.currentProject;
+  if (!project?.productId) return;
+  const res = await sendBg({ type: "MARK_WATCHED", productId: project.productId });
+  if (!res?.ok) {
+    setBanner(res?.error || "Không xác nhận được.", "error");
+    return;
   }
   if (res.project) state.currentProject = res.project;
-  else {
-    state.currentProject = {
-      ...p,
-      status: "PROMPT_READY",
-      prompts: {
-        ...(p.prompts || {}),
-        localDraft: { masterPrompt: text, caption, duration, source },
-      },
-    };
-  }
+  shownToken = "";
   notifyStateChange();
-  showToast("Đã lưu Master Prompt V7.", "success");
-  return true;
+  setBanner("Đã đánh dấu sau khi xem video.", "success");
+}
+
+function applyStored(data) {
+  if (!data) return;
+  if (data.videoDuration === 15 || data.videoDuration === 30) genDuration = data.videoDuration;
+  if (data.videoStyle === "hands" || data.videoStyle === "hybrid") videoStyle = data.videoStyle;
+  if (data.priceHookStyle) priceHookStyle = priceHookStyleFor(data.priceHookStyle);
+  const price = $("gen-price");
+  if (price && data.priceMode) price.value = data.priceMode;
+  const voice = $("voice-style");
+  if (voice && !voice.value && data.voiceStyle) voice.value = data.voiceStyle;
+  const samples = $("voice-samples");
+  if (samples && !samples.value && data.voiceSamples) samples.value = data.voiceSamples;
+  const env = $("video-environment");
+  if (env && !env.value && data.environment) env.value = data.environment;
+  const outfit = $("video-outfit");
+  if (outfit && !outfit.value && data.outfit) outfit.value = data.outfit;
+  const photos = $("writer-photos");
+  if (photos && data.writerPhotos === false) photos.checked = false;
+  const key = $("gpt-key-prompt");
+  if (key && !key.value) key.value = data.openaiApiKey || state.settings.openaiApiKey || "";
+  const model = $("gpt-model-prompt");
+  if (model) model.value = data.openaiModel || state.settings.openaiModel || "gpt-6.2-sol";
+  const projectUrl = $("chatgpt-project-url");
+  if (projectUrl && !projectUrl.value) projectUrl.value = data.chatgptProjectUrl || state.settings.chatgptProjectUrl || "";
+  renderChannel(data.promptChannel === "web" ? "web" : "api");
+  syncDurationChrome();
+  syncStyleUi();
+  syncHooks();
 }
 
 export function initPromptPanel() {
+  const root = $("panel-prompt");
+  if (!root) return;
+  root.addEventListener("click", onPromptClick);
+  root.addEventListener("change", onPromptChange);
+  root.addEventListener("input", onPromptInput);
   onStateChange(() => {
-    renderPromptFields();
-    refreshSplitScenes();
+    renderProduct();
+    revealSavedPack();
   });
-
-  $("textarea-master-prompt")?.addEventListener("input", () => {
-    notifyStateChange();
-  });
-
-  // v3.7.0: legacy stored mode choices are normalized to GPT Director (multi-shot clips).
-  try {
-    chrome.storage?.local?.get(["splitScenesMode", "splitScenesChoice"], (stored) => {
-      if (stored?.splitScenesChoice !== DIRECTOR_MODE || stored?.splitScenesMode) {
-        try { chrome.storage?.local?.set({ splitScenesMode: false, splitScenesChoice: normalizeDurationChoice(stored?.splitScenesChoice) }); } catch { /* ignore */ }
-      }
-      refreshSplitScenes();
-    });
-  } catch { /* ignore */ }
-
-  document.addEventListener("click", async (ev) => {
-    const btn = ev.target?.closest?.(".director-copy-btn");
-    if (!btn) return;
-    const idx = Number(btn.dataset.scene);
-    const sc = currentDirectorPlan().scenes.find((x) => x.index === idx);
-    if (!sc?.grokPrompt) { showToast("Chưa có prompt cảnh này.", "warning"); return; }
-    try { await navigator.clipboard.writeText(sc.grokPrompt); showToast("Đã sao chép prompt Clip " + idx + "!", "success"); }
-    catch { setBanner("Không sao chép được tự động.", "warning"); }
-  });
-  $("btn-copy-scene1")?.addEventListener("click", () => copyScene(1));
-  $("btn-copy-scene2")?.addEventListener("click", () => copyScene(2));
-  $("btn-copy-scene3")?.addEventListener("click", () => copyScene(3));
-  $("btn-copy-voiceover")?.addEventListener("click", () => copyVoiceover());
-  refreshSplitScenes();
-
-  $("btn-gen-api")?.addEventListener("click", async () => {
-    const p = state.currentProject;
-    if (!p?.productId) {
-      setBanner("Chọn sản phẩm ở Bước 1 trước khi tạo prompt.", "warning");
-      return;
-    }
-    const btn = $("btn-gen-api");
-    if (btn) btn.disabled = true;
-    setBanner("Đang gọi OpenAI API tạo kịch bản & Master Prompt V7...", "info");
-    try {
-      const opts = promptDirectionOptions();
-      const res = await sendBg({
-        type: "GENERATE_PACK",
-        productId: p.productId,
-        fetchId: p.fetchId,
-        urls: p.selectedImages || [],
-        model: state.settings.openaiModel,
-        sendImages: state.settings.sendImagesApi,
-        ...opts,
-        durationMode: DIRECTOR_MODE,
-        directorMode: true,
-        character: promptCharacterPayload(),
-      });
-      if (!res?.ok) {
-        setBanner(res?.error || "OpenAI API không tạo được prompt.", "error");
-        return;
-      }
-      const taPrompt = $("textarea-master-prompt");
-      const taCaption = $("textarea-caption");
-      if (taPrompt && res.masterPrompt) taPrompt.value = res.masterPrompt;
-      if (Array.isArray(res.directorScenes) && state.currentProject) {
-        state.currentProject = { ...state.currentProject, directorScenes: res.directorScenes, directorRationale: res.directorRationale || "" };
-      }
-      if (taCaption && res.caption) taCaption.value = res.caption;
-      const usageEl = $("api-usage-line");
-      if (usageEl) {
-        const imgs = res.imagesSent ?? res.productImageCount ?? 0;
-        const usd = res.usage?.usd != null ? ` · ~$${Number(res.usage.usd).toFixed(4)}` : "";
-        usageEl.textContent = `Model: ${res.model || state.settings.openaiModel} · Ảnh gửi API: ${imgs}${usd}`;
-        usageEl.classList.remove("hidden");
-      }
-      const updated = await sendBg({ type: "GET_PROJECT", productId: p.productId });
-      if (updated?.ok && updated.project) state.currentProject = updated.project;
-      notifyStateChange();
-      const hasWarn = Array.isArray(res.warnings) && res.warnings.length > 0;
-      setBanner(
-        Array.isArray(res.directorScenes) ? "GPT đã đạo diễn " + res.directorScenes.length + " clip Grok · " + directorPlanStats(res.directorScenes).totalShots + " góc quay!" : hasWarn ? `Đã tạo Master Prompt V7 (Lưu ý: ${res.warnings[0]})` : "Đã tạo Master Prompt V7 bằng OpenAI API!",
-        hasWarn ? "warning" : "success",
-      );
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  });
-
-  $("btn-gen-chatgpt-web")?.addEventListener("click", async () => {
-    const p = state.currentProject;
-    if (!p?.productId) {
-      setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
-      return;
-    }
-    const btn = $("btn-gen-chatgpt-web");
-    if (btn) btn.disabled = true;
-    setBanner("Đang mở tab ChatGPT Web và điền yêu cầu + ảnh sản phẩm...", "info");
-    try {
-      const opts = promptDirectionOptions();
-      const res = await sendBg({
-        type: "PREPARE_GPT_WEB",
-        productId: p.productId,
-        urls: p.selectedImages || [],
-        ...opts,
-        character: promptCharacterPayload(),
-      });
-      if (!res?.ok) {
-        setBanner(res?.error || "Không điền được sang ChatGPT Web.", "error");
-        return;
-      }
-      setBanner(res.message || "Đã điền yêu cầu sang ChatGPT Web. Đợi trả lời xong rồi bấm «Lấy từ tab GPT».", res.warning ? "warning" : "success");
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  });
-
-  $("btn-pull-chatgpt")?.addEventListener("click", async () => {
-    const p = state.currentProject;
-    if (!p?.productId) {
-      setBanner("Chọn sản phẩm ở Bước 1 trước.", "warning");
-      return;
-    }
-    setBanner("Đang đọc câu trả lời mới nhất từ tab ChatGPT...", "info");
-    const clicked = await sendBg({ type: "CLICK_CHATGPT_COPY" });
-    const raw = String(clicked?.text || "").trim();
-    if (!raw) {
-      setBanner(clicked?.error || "Chưa lấy được nội dung từ tab ChatGPT. Hãy sao chép câu trả lời rồi dùng nút «Dán Clipboard».", "warning");
-      return;
-    }
-    const check = inspectClipboardPrompt(raw);
-    if (!check.ok) {
-      showClipboardPreview(raw, check.reason);
-      setBanner("Nội dung từ tab ChatGPT chưa đủ cấu trúc V7 — xem trước trước khi quyết định lưu.", "warning");
-      return;
-    }
-    const ta = $("textarea-master-prompt");
-    if (ta) ta.value = raw;
-    await saveMasterPrompt(raw, "chatgpt_web");
-    setBanner("Đã lấy và lưu Master Prompt V7 từ ChatGPT Web!", "success");
-  });
-
-  $("btn-paste-clipboard")?.addEventListener("click", async () => {
-    let clip = "";
-    try {
-      clip = await navigator.clipboard.readText();
-    } catch {
-      setBanner("Trình duyệt chặn đọc Clipboard tự động. Hãy dán trực tiếp (Ctrl+V) vào ô Master Prompt rồi bấm Lưu.", "warning");
-      return;
-    }
-    const check = inspectClipboardPrompt(clip);
-    if (!check.ok) {
-      showClipboardPreview(clip, check.reason);
-      setBanner("Nội dung Clipboard chưa khớp cấu trúc Master Prompt V7. Xem trước bên dưới.", "warning");
-      return;
-    }
-    hideClipboardPreview();
-    const ta = $("textarea-master-prompt");
-    if (ta) ta.value = clip.trim();
-    await saveMasterPrompt(clip.trim(), "clipboard");
-  });
-
-  $("btn-clipboard-force")?.addEventListener("click", async () => {
-    const text = state.pendingClipboardText;
-    hideClipboardPreview();
-    if (!text) return;
-    const ta = $("textarea-master-prompt");
-    if (ta) ta.value = text.trim();
-    await saveMasterPrompt(text.trim(), "clipboard");
-  });
-
-  $("btn-clipboard-dismiss")?.addEventListener("click", () => hideClipboardPreview());
-
-  $("btn-copy-prompt")?.addEventListener("click", async () => {
-    const text = $("textarea-master-prompt")?.value?.trim() || "";
-    if (!text) {
-      showToast("Chưa có prompt để sao chép.", "warning");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Đã sao chép Master Prompt!", "success");
-    } catch {
-      setBanner("Không sao chép được tự động. Hãy bôi đen ô prompt và nhấn Ctrl+C.", "warning");
-    }
-  });
-
-  $("btn-save-prompt")?.addEventListener("click", async () => {
-    const text = $("textarea-master-prompt")?.value?.trim() || "";
-    const ok = await saveMasterPrompt(text, "panel");
-    if (ok) switchTab("video");
-  });
-
-  $("btn-next-video")?.addEventListener("click", () => switchTab("video"));
+  chrome.storage?.local?.get([
+    "openaiApiKey", "openaiModel", "voiceStyle", "voiceSamples", "videoDuration", "videoStyle",
+    "priceMode", "priceHookStyle", "environment", "outfit", "writerPhotos", "chatgptProjectUrl", "promptChannel",
+  ], applyStored);
+  syncDurationChrome();
+  syncStyleUi();
+  syncHooks();
+  renderChannel("api");
 }

@@ -83,7 +83,7 @@ assert.equal(fromChatGpt.result.sent, true);
 
 // Grok uses a rich-text editor that can change when images attach. A visible
 // prompt in the DOM is not proof that the editor sends that prompt.
-async function runAutomaticEditor(attachmentReplacesText, keepStaleEditorState = false, postWrongText = false, staleAttachments = false, attachMentions = false) {
+async function runAutomaticEditor(attachmentReplacesText, keepStaleEditorState = false, postWrongText = false, staleAttachments = false, attachMentions = false, leftoverMention = false, bodyIncludesComposer = false) {
   const prompt = "Create one complete 30-second product video using the attached product photos. "
     + "Then show natural cooking movements and describe the product accurately. ".repeat(8);
   let previews = staleAttachments ? Array.from({ length: 3 }, () => ({
@@ -131,7 +131,7 @@ async function runAutomaticEditor(attachmentReplacesText, keepStaleEditorState =
     click() {
       sends += 1;
       posted = postWrongText ? "@image.jpg Hi" : editorValue;
-      composer.textContent = "";
+      composer.textContent = leftoverMention ? "@image.jpg" : "";
       stopping = true;
     },
   };
@@ -147,7 +147,7 @@ async function runAutomaticEditor(attachmentReplacesText, keepStaleEditorState =
     contains(el) { return el === sendButton; },
   };
   globalThis.document = {
-    body: { get innerText() { return posted; } },
+    body: { get innerText() { return bodyIncludesComposer ? `${composer.textContent || ""}${posted}` : posted; } },
     execCommand(command) {
       if (command === "delete") { composer.textContent = ""; editorValue = ""; return true; }
       if (command === "insertText") {
@@ -205,6 +205,15 @@ assert.equal(wrongPost.result.sent, false, "a wrong posted message must not coun
 const mentions = await runAutomaticEditor(false, false, false, false, true);
 assert.equal(mentions.posted, mentions.prompt);
 assert.equal(mentions.result.sent, true);
+
+const leftover = await runAutomaticEditor(true, false, false, false, false, true);
+assert.equal(leftover.posted, leftover.prompt);
+assert.equal(leftover.result.sent, true, "chip @image.jpg leftover must not block send confirm");
+assert.equal(leftover.sends, 1);
+
+const composerOnPage = await runAutomaticEditor(true, false, false, false, false, false, true);
+assert.equal(composerOnPage.result.sent, true, "composer text in page body must not count as a prior post");
+assert.equal(composerOnPage.sends, 1);
 
 // Classic soft leftover: leftover chips no longer hard-fail the whole fill.
 const oldPhotos = await runAutomaticEditor(false, false, false, true);

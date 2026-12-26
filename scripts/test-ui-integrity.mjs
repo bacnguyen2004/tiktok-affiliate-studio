@@ -9,7 +9,7 @@ const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 // 1. Validate manifest.json
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 assert.equal(manifest.manifest_version, 3, "manifest_version must be 3");
-assert.equal(manifest.version, "3.7.2", "version must be 3.7.1");
+assert.equal(manifest.version, "3.8.38", "version must be 3.8.38");
 assert.equal(manifest.background?.type, "module", "service worker must be ES module");
 assert.ok(existsSync(path.join(root, manifest.background.service_worker)), "service worker exists");
 assert.ok(existsSync(path.join(root, manifest.side_panel.default_path)), "sidepanel html exists");
@@ -30,6 +30,7 @@ for (const m of html.matchAll(/\bid=["']([^"']+)["']/g)) {
   htmlIds.add(m[1]);
 }
 assert.ok(htmlIds.size >= 40, `sidepanel.html should define rich UI controls (found ${htmlIds.size})`);
+assert.ok(htmlIds.has("btn-open-tiktok-shop"), "Step 1 opens TikTok Shop web");
 
 // 3. Scan src/sidepanel.js and src/panel/*.js for DOM ID lookups & forbidden showTab
 const panelFiles = [
@@ -55,13 +56,15 @@ for (const file of panelFiles) {
 }
 assert.deepEqual(missingIds, [], `Missing DOM IDs referenced in panel JS: ${missingIds.join(", ")}`);
 
-// 3b. v3.3.1: voiceover preview elements exist once, above the Master Prompt textarea.
+// 3b. Restored sales-script page: one generate button, one master prompt, no duplicate ids.
 {
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]);
-  for (const id of ["voice-preview-box", "voice-preview-badge", "btn-copy-voiceover", "voice-preview-body"]) {
+  for (const id of ["btn-generate-pack", "master-prompt", "voice-script", "gen-results"]) {
     assert.equal(ids.filter((x) => x === id).length, 1, "expected exactly one #" + id);
   }
-  assert.ok(html.indexOf('id="voice-preview-box"') < html.indexOf('id="textarea-master-prompt"'), "voice preview above master prompt");
+  assert.ok(html.includes("Kịch bản bán hàng"), "restored prompt heading");
+  assert.ok(/không cần tick tay/i.test(html) && html.includes("góc SP thật"), "Step 2 sends remaining real product angles");
+  assert.ok(!html.includes('id="director-auto-hint"'), "director hint is gone");
   const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
   assert.deepEqual(dup, [], "duplicate HTML IDs: " + dup.join(", "));
 }

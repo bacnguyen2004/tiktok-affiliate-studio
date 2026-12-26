@@ -63,6 +63,7 @@ function checkSplit(name, master, { balanced = true } = {}) {
       && !/\bUse \d+ to \d+ (?:clean |distinct )?(?:camera )?shots\b/i.test(scene) && !/instant cuts/i.test(scene)
       && !/does not mean one continuous shot/i.test(scene), name + " " + label + ": zero multi-cut instructions remain");
     ok(scene.includes(SINGLE_SHOT_RULE), name + " " + label + ": single-shot rule present");
+    ok(!/Choose the shots freely|A shot may span several lines/.test(scene), name + " " + label + ": no free-cut directions in single-shot mode");
     ok(/ZERO crossfades, ZERO dissolves, ZERO ghost overlays/.test(scene), name + " " + label + ": zero crossfades stated");
     for (const heading of ["PRODUCT REFERENCE", "CHARACTER", "ENVIRONMENT", "AUDIO AND VOICE PERFORMANCE", "ESSENTIAL REQUIREMENTS"]) {
       ok(scene.includes("\n" + heading + "\n"), name + " " + label + ": keeps " + heading);
@@ -92,11 +93,12 @@ function checkSplit(name, master, { balanced = true } = {}) {
 }
 
 const kettle = kettlePrompt();
-ok(kettle.includes(MULTI_SHOT_RULE), "kettle master prompt carries the v3.1.4 multi-shot rule before splitting");
+ok(kettle.includes("Choose the shots freely.") && !kettle.includes(MULTI_SHOT_RULE), "master keeps creative direction before an explicit split");
 const kr = checkSplit("kettle", kettle);
 ok(kr.stats.totalSyllables >= 112, "kettle total spoken syllables counted expanded (" + kr.stats.totalSyllables + ")");
 ok(kr.stats.scene1Syllables <= 58 && kr.stats.scene2Syllables <= 66, "kettle parts balanced as far as whole clauses allow (" + kr.stats.scene1Syllables + "/" + kr.stats.scene2Syllables + ")");
 ok(spokenOf(kr.scene2).join(" ").endsWith("Cho nên là các bác bấm ngay vào giỏ hàng góc trái giúp em nha."), "kettle closing CTA stays at the end of Cảnh 2");
+ok(/Scene and room may change/.test(kr.scene2) && /holds and presents/.test(kr.scene2), "Cảnh 2: same product, scene may change, hold-and-show");
 ok(spokenOf(kr.scene1)[0] === kettleLines[0], "kettle hook starts Cảnh 1");
 
 // A shorter, well-paced 30s script (~95 syllables) should balance into whole beats near 45–55 each.
@@ -122,28 +124,25 @@ checks += 1;
 const grok = read("src/background/grok.js");
 ok(/msg\.promptOverride/.test(grok), "grok.js accepts promptOverride");
 ok(/msg\.singleShot === true \|\| isSingleShotPrompt\(promptText\)/.test(grok), "grok.js detects single-shot sends");
-ok(/const preset = singleShot \|\|/.test(grok), "grok.js uses 15s preset for single-shot sends");
+ok(!/fitGrokDuration|stretched to 30s/.test(grok), "single-shot sends keep the written duration");
 const video = read("src/panel/video.js");
 ok(/promptOverride: scenePrompt/.test(video) && /singleShot: true/.test(video) && /scenePart: part/.test(video), "video panel sends promptOverride + singleShot + scenePart");
 ok(/sourceImageUrls: selectedImages/.test(video) && /characterDataUrls,/.test(video), "video panel sends product + character photos");
 const html = read("src/sidepanel.html");
-ok(!html.includes('id="select-duration"') && !html.includes('<option value="30-split">'), "v3.7.0: duration/scene mode selector removed (GPT Director only)");
-ok(!html.includes('<option value="30">30 giây</option>') && !html.includes('<option value="15">'), "v3.7.0: 30s/15s options removed");
-for (const id of ["split-scenes-box", "split-scenes-badge", "textarea-scene1", "textarea-scene2", "split-scene1-badge", "split-scene2-badge",
-  "btn-copy-scene1", "btn-copy-scene2", "grok-split-send-bar", "btn-send-grok-scene1", "btn-send-grok-scene2"]) {
+ok(html.includes('id="btn-generate-pack"') && html.includes('data-sec="30"'), "prompt page restored with flexible duration");
+ok(!html.includes('id="select-duration"') && !html.includes('<option value="30-split">'), "old duration select stays gone");
+for (const id of ["grok-split-send-bar", "btn-send-grok-scene1", "btn-send-grok-scene2"]) {
   ok(html.includes('id="' + id + '"'), "HTML has #" + id);
 }
-ok(html.includes("Sao chép Cảnh 1") && html.includes("Sao chép Cảnh 2"), "copy buttons labelled");
 ok(html.includes("Gửi Cảnh 1 (15s) → Grok") && html.includes("Gửi Cảnh 2 (15s) → Grok"), "send buttons labelled");
 const promptJs = read("src/panel/prompt.js");
-ok(!/Number\(\$\("select-duration"\)\?\.value/.test(promptJs), "prompt panel maps 30-split to 30 instead of NaN");
-ok(/refreshSplitScenes\(\)/.test(promptJs), "prompt panel refreshes split view");
-ok(JSON.parse(read("manifest.json")).version === "3.7.2" && JSON.parse(read("package.json")).version === "3.7.2", "version 3.7.2 (2-scene block)");
+ok(promptJs.includes('type: "GENERATE_PACK"') && !promptJs.includes("directorMode: true"), "prompt panel uses the writer");
+ok(JSON.parse(read("manifest.json")).version === "3.8.38" && JSON.parse(read("package.json")).version === "3.8.38", "version 3.8.38 (2-scene block)");
 ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available");
 
 
 // ---------------------------------------------------------------------------
-// v3.3.0: 3 cảnh × 10s (Hook · Cận SP chỉ tay · CTA)
+// v3.3.0: 3 cảnh × 10s (Hook · Toàn SP chỉ tay · CTA)
 // ---------------------------------------------------------------------------
 {
   const r = splitPromptIntoThreeScenes(kettle);
@@ -224,19 +223,17 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const video = read("src/panel/video.js");
   ok(/sceneDuration: sceneSecs/.test(video) && /skipCharacterPhotos: !includeCharacterPhotos/.test(video), "video panel sends sceneDuration 10 + skipCharacterPhotos");
   const html = read("src/sidepanel.html");
-  ok(!html.includes('<option value="30-split3">') && !html.includes('id="select-duration"'), "v3.7.0: 30-split3 option and duration selector removed");
-  ok(html.includes('id="director-auto-hint"'), "v3.7.0: automatic GPT Director hint shown");
-  ok(!html.includes('id="select-format"'), "v3.7.0: scene format selector removed");
-  for (const id of ["split-scenes-title", "split-scene1-title", "split-scene2-title", "split-scene3-card", "split-scene3-title", "split-scene3-badge",
-    "textarea-scene3", "btn-copy-scene3", "grok-split3-send-bar", "grok-split3-send-note",
+  ok(!html.includes('<option value="30-split3">') && !html.includes('id="select-duration"'), "old 30-split3 selector stays gone");
+  ok(html.includes('id="btn-generate-pack"') && !html.includes('id="director-auto-hint"'), "writer button replaced the director hint");
+  for (const id of ["grok-split3-send-bar", "grok-split3-send-note",
     "btn-send-grok-scene1-10s", "btn-send-grok-scene2-10s", "btn-send-grok-scene3-10s"]) {
     ok(html.includes('id="' + id + '"'), "HTML has #" + id);
   }
-  ok(html.includes("Gửi Cảnh 1 (10s · Hook) → Grok") && html.includes("Gửi Cảnh 2 (10s · Cận SP) → Grok") && html.includes("Gửi Cảnh 3 (10s · CTA) → Grok"),
+  ok(html.includes("Gửi Cảnh 1 (10s · Hook) → Grok") && html.includes("Gửi Cảnh 2 (10s · Toàn SP) → Grok") && html.includes("Gửi Cảnh 3 (10s · CTA) → Grok"),
     "10s send buttons labelled");
-  ok(read("src/panel/prompt.js").includes("splitPromptIntoThreeScenes"), "prompt panel renders 3-scene split");
+  ok(read("src/panel/video.js").includes("splitPromptIntoThreeScenes"), "video panel can still split three scenes");
   ok(html.includes('value="gpt-6.2-sol"') && html.includes('value="gpt-6.2-astra"'), "gpt-6.2 model options kept");
-  ok(JSON.parse(read("manifest.json")).version === "3.7.2" && JSON.parse(read("package.json")).version === "3.7.2", "version 3.7.2 (3-scene block)");
+  ok(JSON.parse(read("manifest.json")).version === "3.8.38" && JSON.parse(read("package.json")).version === "3.8.38", "version 3.8.38 (3-scene block)");
 }
 
 
@@ -248,13 +245,13 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   const original = words(kettleLines.join(" "));
   const p3 = extractVoiceoverPreview(kettle, "30-split3");
   ok(!p3.empty && p3.blocks.length === 3, "preview 30-split3: 3 blocks");
-  assert.deepEqual(p3.blocks.map((b) => b.title), ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Cận SP", "Cảnh 3 · 10s · Chốt CTA"], "preview 30-split3 titles");
+  assert.deepEqual(p3.blocks.map((b) => b.title), ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Toàn SP", "Cảnh 3 · 10s · Chốt CTA"], "preview 30-split3 titles");
   checks += 1;
   assert.deepEqual(words(p3.blocks.flatMap((b) => b.lines.map((l) => l.text)).join(" ")), original, "preview 30-split3: exact spoken words in order");
   checks += 1;
   ok(p3.blocks.every((b) => b.warnAt === 38) && p3.blocks[0].over === (p3.blocks[0].syllables > 38), "preview 30-split3: amber threshold 38");
   ok(p3.totalSyllables >= 112 && p3.target === 30 && p3.overBudget, "preview: kettle 115 syllables flagged over 30s budget");
-  ok(p3.estimatedSeconds > 30 && p3.estimatedSeconds < 36, "preview: estimated seconds " + p3.estimatedSeconds);
+  ok(p3.estimatedSeconds > 28 && p3.estimatedSeconds < 32, "preview: estimated seconds " + p3.estimatedSeconds);
 
   const p2 = extractVoiceoverPreview(kettle, "30-split");
   ok(p2.blocks.length === 2, "preview 30-split: 2 blocks");
@@ -279,15 +276,12 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(extractVoiceoverPreview(kettle, "weird").mode === "30", "preview: unknown mode falls back to 30");
 
   const html = read("src/sidepanel.html");
-  for (const id of ["voice-preview-box", "voice-preview-badge", "btn-copy-voiceover", "voice-preview-body", "voice-preview-empty"]) {
-    ok(html.split('id="' + id + '"').length === 2, "HTML has exactly one #" + id);
-  }
-  ok(html.indexOf('id="voice-preview-box"') < html.indexOf('id="textarea-master-prompt"'), "voice preview sits above the Master Prompt textarea");
-  ok(html.includes("Lời thoại tiếng Việt") && html.includes("Sao chép thoại") && html.includes("Chưa có lời thoại — bấm Tạo Prompt ở trên để xem."), "voice preview labels");
+  ok(html.includes('id="voice-script"') && html.includes('id="copy-voice"'), "speech editor is on the restored page");
+  ok(html.includes("Sao chép thoại"), "copy speech control");
+  ok(!html.includes('id="voice-preview-box"'), "director voice preview removed");
   const pj = read("src/panel/prompt.js");
-  ok(pj.includes("extractVoiceoverPreview") && pj.includes("refreshVoiceoverPreview()"), "prompt panel renders voice preview");
-  ok(/\.voice-preview\b/.test(read("src/sidepanel.css")), "voice preview styled");
-  ok(JSON.parse(read("manifest.json")).version === "3.7.2", "version 3.7.2");
+  ok(pj.includes("voice-script") && pj.includes('id === "copy-voice"'), "prompt panel copies the speech");
+  ok(JSON.parse(read("manifest.json")).version === "3.8.38", "version 3.8.38");
 }
 
 
@@ -339,17 +333,12 @@ ok(spokenSyllables("GD-ST20") === 6, "expanded syllable counting still available
   ok(pv.blocks[0].title === "Cảnh 1 · " + a.stats.sceneDurations[0] + "s · Mở hook", "preview auto Cảnh 1 title");
 
   const html = read("src/sidepanel.html");
-  ok(!html.includes('<option value="auto-split3">') && !html.includes('id="select-duration"'), "v3.7.0: auto-split3 option and duration selector removed");
+  ok(!html.includes('<option value="auto-split3">') && !html.includes('id="select-duration"'), "old auto-split selector stays gone");
   for (const v of ["30-split3", "30-split", "30", "15"]) ok(!html.includes('<option value="' + v + '"'), "legacy option " + v + " removed");
-  ok(/<details id="details-technical-prompt"[^>]*>/.test(html) && !/<details id="details-technical-prompt"[^>]*\sopen[\s>]/.test(html), "technical drawer collapsed by default");
-  const drawerStart = html.indexOf('id="details-technical-prompt"');
-  const drawerEnd = html.indexOf("</details>\n\n        <div class=\"card prompt-finish-card\"", drawerStart);
-  ok(html.indexOf('id="voice-preview-box"') < drawerStart, "voiceover card above technical drawer");
-  ok(drawerStart < html.indexOf('id="textarea-master-prompt"'), "master prompt inside technical drawer");
-  ok(drawerStart < html.indexOf('id="split-scenes-box"'), "per-scene prompts inside technical drawer");
-  ok(html.includes("Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)"), "drawer title");
-  ok(html.includes('id="details-prompt-advanced"'), "advanced options collapsed group");
-  ok(JSON.parse(read("manifest.json")).version === "3.7.2", "version 3.7.2");
+  ok(html.includes('id="gen-results"') && html.includes('id="master-prompt"'), "master prompt lives in the results card");
+  ok(html.includes('id="btn-generate-pack"'), "writer button present");
+  ok(!html.includes('id="details-technical-prompt"'), "director technical drawer removed");
+  ok(JSON.parse(read("manifest.json")).version === "3.8.38", "version 3.8.38");
 }
 
 console.log("Split scenes and voiceover preview OK: " + checks + " checks");

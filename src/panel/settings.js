@@ -3,7 +3,7 @@
  */
 
 import { $, setBanner, showToast } from "./dom.js";
-import { state, sendBg } from "./state.js";
+import { state, sendBg, notifyStateChange } from "./state.js";
 import { exportStudioLogJson, exportStudioLogText, formatStudioLog } from "../core/studio-log.js";
 import {
   DEFAULT_GROK_URL,
@@ -50,18 +50,13 @@ export async function loadSettings() {
   const modelEl = $("select-openai-model");
   const sendImgEl = $("chk-send-images-api");
   const gptUrlEl = $("input-chatgpt-url");
-  const grokUrlEl = $("input-grok-url");
-  const priceEl = $("select-price-mode");
-  const envEl = $("input-environment");
 
   if (keyEl) keyEl.value = state.settings.openaiApiKey;
   if (modelEl) modelEl.value = state.settings.openaiModel;
   if (sendImgEl) sendImgEl.checked = state.settings.sendImagesApi;
   if (gptUrlEl) gptUrlEl.value = state.settings.chatgptProjectUrl;
   syncGrokTargetFields();
-  // v3.7.0: Step 3 has no duration/format selector — GPT Director decides duration and shots.
-  if (priceEl) priceEl.value = state.settings.priceMode;
-  if (envEl) envEl.value = state.settings.environment;
+  notifyStateChange();
 }
 
 export async function refreshLogs() {
@@ -110,8 +105,8 @@ export function initSettingsPanel() {
       grokTargetUrl: grokUrlCheck.url,
       videoDuration: Number(state.settings.videoDuration) === 15 ? 15 : 30,
       videoStyle: state.settings.videoStyle || "auto",
-      priceMode: $("select-price-mode")?.value || "auto",
-      environment: $("input-environment")?.value?.trim() || "",
+      priceMode: state.settings.priceMode || "auto",
+      environment: state.settings.environment || "",
     };
     Object.assign(state.settings, next);
     await chrome.storage.local.set(next);

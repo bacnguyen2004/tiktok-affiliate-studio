@@ -10,6 +10,8 @@ import { cleanTitle } from "../src/core/sales-evidence.js";
 
 // Title: drop gift brackets
 assert.match(cleanTitle("[Tặng kèm màn] Máy chiếu ILEPO HY320MAX Full HD"), /^Máy chiếu/);
+assert.match(cleanTitle("[Combo 2 Cái] Đèn Lồng Điện Xoay 360 Độ"), /^\[Combo 2 Cái\] Đèn Lồng/);
+assert.match(cleanTitle("[Hàng mới] [Combo 2 Cái] Đèn lồng"), /^\[Combo 2 Cái\] Đèn lồng/);
 assert.equal(appearanceSkuLabel("Mặc định"), "");
 assert.equal(appearanceSkuLabel("Sản phẩm gốc"), "");
 assert.equal(appearanceSkuLabel("Đen 1080P"), "Đen 1080P");

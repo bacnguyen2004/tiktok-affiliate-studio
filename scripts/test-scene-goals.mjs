@@ -3,7 +3,7 @@ import {
   buildNarrationRequest, buildNarrationExpandRequest, prepareNarration, assembleLocalPack,
   renderMasterPrompt, reviewPack, resolvePriceMode,
 } from "../src/core/content-engine.js";
-import { readTimelineSpeech, replaceTimelineSpeech } from "../src/core/sales-voice.js";
+import { readTimelineSpeech, replaceTimelineSpeech, speechSeconds } from "../src/core/sales-voice.js";
 import { legacyWebInstructions, PRESENTER_GOALS, refreshUniversal, universalSections } from "../src/core/universal.js";
 import { buildGptProjectPayload, buildGptWebPrompt } from "../src/core/gpt-web.js";
 import { webRequest } from "../src/core/web-flow.js";
@@ -33,8 +33,8 @@ for (const build of [buildNarrationRequest, buildNarrationExpandRequest]) {
   assert.doesNotMatch(req.input[0].content, /Do not write shots|return one short English visual and the delivery mode/);
   assert.equal(JSON.parse(req.input[1].content[0].text).price.unitLine, unit);
   const short = build({ ...ctx, settings: { ...settings, duration: 15 } });
-  assert.equal(short.text.format.schema.properties.sceneGoals, undefined);
-  assert.match(short.input[0].content, /Do not write shots/);
+  assert.deepEqual(short.text.format.schema.properties.sceneGoals, schema.properties.sceneGoals);
+  assert.match(short.input[0].content, /Let the model decide when to change shots/);
 }
 const lines = [
   "Các bác mua khăn giấy lẻ từng bịch, có khi nào ngồi tính hết bao nhiêu một tháng chưa?",
@@ -71,7 +71,7 @@ assert.equal(JSON.parse(buildNarrationRequest(review).input[1].content[0].text).
 const prompt = renderMasterPrompt(pack);
 const parts = universalSections(prompt);
 assert.equal(parts.length, 9);
-assert.notEqual(pack.duration, 30);
+assert.equal(pack.duration, speechSeconds(pack.voiceScript)); // flexible: duration follows the spoken read time
 assert.equal(pack.requestedDuration, 30);
 assert.ok(!reviewPack(pack, product, []).some(n => n.item === "Giá" && n.status === "fail"));
 assert.throws(() => prepareNarration(raw.replace(unit, "Tính ra mỗi bịch hai ngàn đồng."), ctx, "direct"), /giá|tiền/i);
@@ -83,7 +83,7 @@ assert.match(parts[8], /strap or loop/);
 assert.deepEqual(pack.scenes.map(s => s.spoken), sceneGoals.map(g => g.spoken));
 for (const [i, goal] of sceneGoals.entries()) {
   assert.ok(pack.scenes[i].visual.includes(goal.visual));
-  assert.equal(/presenter/.test(pack.scenes[i].visual), goal.spoken === "dialogue");
+  assert.equal(pack.scenes[i].visual, goal.visual, "the speech label carries the role without prescribing a pose");
   const label = goal.spoken === "dialogue" ? "Dialogue" : "Voiceover";
   assert.ok(parts[5].includes(`${label}:\n"${lines[i]}"`));
 }
@@ -128,18 +128,40 @@ for (const visual of ["She lifts the bottle by its strap.", "Twist the cap.", "S
   const unsafe = assembleLocalPack({ ...script, sceneGoals: [{ phrase: "combo hai mươi bịch", visual, spoken: "voiceover" }] }, ctx);
   assert.ok(!renderMasterPrompt(unsafe).includes(visual));
   assert.equal(unsafe.scenes[1].spoken, "dialogue");
-  assert.match(unsafe.scenes[1].visual, /presenter speaks beside the product/);
-  assert.match(unsafe.scenes[1].visual, /without handling it/);
+  assert.match(unsafe.scenes[1].visual, /holds and presents the product/);
+  assert.doesNotMatch(unsafe.scenes[1].visual, /Twist the cap|Switch the flashlight|lifts the bottle/);
 }
+const torch = { title: "Đèn pin cầm tay COB USB-C", priceDisplay: "₫89.000", skus: [{ name: "Mặc định", price: "₫89.000", priceSource: "sku" }] };
+const torchHold = "A natural one-hand grip holds the flashlight body.";
+const torchHang = "The flashlight hangs from its listed hook.";
+const torchPack = assembleLocalPack({
+  ...script,
+  scenes: [
+    { start: 0, end: 8, dialogue: "Đèn pin cầm tay này chiếu sáng rõ." },
+    { start: 8, end: 16, dialogue: "Có móc treo, treo lên kệ cũng được." },
+    { start: 16, end: 24, dialogue: "Bác nào cần thì bấm giỏ hàng nha." },
+  ],
+  sceneGoals: [
+    { phrase: "Đèn pin cầm tay", spoken: "dialogue", visual: torchHold },
+    { phrase: "móc treo", spoken: "dialogue", visual: torchHang },
+    { phrase: "bấm giỏ hàng", spoken: "dialogue", visual: "Keep the complete product clearly visible." },
+  ],
+}, { ...ctx, product: torch });
+assert.equal(torchPack.scenes[0].visual, torchHold);
+assert.equal(torchPack.scenes[1].visual, torchHang);
+const torchReq = buildNarrationRequest({ model: "gpt-6.2-sol", product: torch, settings: { duration: 30, format: "hybrid" } });
+assert.match(JSON.stringify(torchReq), /natural hold or grip is allowed/);
+assert.match(torchReq.input[0].content, /product-typical handling/);
+assert.match(torchReq.input[0].content, /cầm món nói với máy/);
 const web = { product, duration: 30, priceMode: "soft_price", skuPrice: product.priceDisplay, pricePhrase: price.phrase, videoStyle: "hybrid", characterLabel: "Acc 1" };
 for (const build of [buildGptWebPrompt, buildGptProjectPayload]) {
   const request = build({ ...web, systemPrompt: legacyWebInstructions(30) + "\nCustom environment." });
   assert.ok(request.includes("Custom environment.") && request.includes(PRESENTER_GOALS));
   assert.ok(request.includes(unit));
-  assert.match(request, /one or two short sentences of visual intent/);
+  assert.match(request, /one concise visual goal/);
   assert.equal(request.split("Under VIDEO OBJECTIVE").length, 2);
   assert.ok(!build({ ...web, videoStyle: "hands" }).includes(PRESENTER_GOALS));
-  assert.ok(!build({ ...web, duration: 15 }).includes(PRESENTER_GOALS));
+  assert.ok(build({ ...web, duration: 15 }).includes(PRESENTER_GOALS));
   assert.ok(!build({ ...web, product: { ...product, title: "Combo 10 bịch hoặc 20 bịch" } }).includes(unit));
 }
 for (const projectUrl of ["https://chatgpt.com/", "https://chatgpt.com/g/project"]) {

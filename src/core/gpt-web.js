@@ -1,11 +1,12 @@
 /** Instruction dropped into the ChatGPT composer. No network. */
 
 import { bundleUnitLine, pricePhrase as phraseForPrice, softPriceInstruction, soldPhrase } from "./voice-price.js";
+import { detectPack, comboPriceInstruction } from "./combo-pack.js";
 import { writerEvidence } from "./sales-evidence.js";
 import { speechTarget, voiceWritingGuide } from "./sales-voice.js";
 import { buildAffiliateBrief } from "./product-parser.js";
 import { excludedFromListing, productCard, voiceExamplesBlock } from "./content-engine.js";
-import { actionWebInstructions, baseWebInstructions, legacyWebInstructions, PRESENTER_GOALS, visibilityWebInstructions, webInstructions } from "./universal.js";
+import { actionWebInstructions, baseWebInstructions, legacyWebInstructions, PRESENTER_GOALS, previousWebInstructions, visibilityWebInstructions, v383WebInstructions, webInstructions } from "./universal.js";
 
 export const DEFAULT_CHATGPT_PROJECT =
   "https://chatgpt.com/g/g-p-6b14c5b4c6c88191bb407ccb661140c3-tiktok-affiliate-studio";
@@ -67,7 +68,7 @@ export function tuneSystemPrompt(text) {
   if (next.includes(SCENE_BOUND_SPEECH)) next = next.replaceAll(SCENE_BOUND_SPEECH, NARRATION_FLOW);
   // Recognize earlier stock targets without rewriting arbitrary custom ranges.
   const { min, max } = speechTarget(15);
-  next = next.replace(/(15 (?:seconds?:\s*(?:approximately )?|giây:\s*(?:khoảng\s*)?))(?:55[–-](?:70|65)|50[–-]65)/gi,
+  next = next.replace(/(15 (?:seconds?:\s*(?:approximately )?|giây:\s*(?:khoảng\s*)?))(?:55[–-](?:70|65)|50[–-]65|52[–-]60|62[–-]70)/gi,
     (_, prefix) => prefix + min + "–" + max);
   if (/^### CREATIVE DIRECTION\s*$/m.test(next) && !next.includes("strongest commercial selling points")) {
     next = next.replace(/^### CREATIVE DIRECTION\s*$/m, `### CREATIVE DIRECTION\n\n${SELLING_DIRECTION}`);
@@ -102,7 +103,7 @@ function creativeCharacter(videoStyle, characterLabel) {
 function preferences({environment, outfit, voiceStyle, voiceSamples, videoStyle, characterLabel, characterLock, duration}) {
   const role = creativeCharacter(videoStyle, characterLabel);
   const face = !role.includes("Voice-over only");
-  const presence = face && Number(duration) !== 15
+  const presence = face
     ? "Use the uploaded character reference supplied to Grok. Preserve facial identity. " + PRESENTER_GOALS
     : role;
   return [presence,
@@ -160,8 +161,15 @@ export function buildProductAnalysis({ product, imageCount: _imageCount, selecte
   } else if (skus.length === 1 && !selectedName) {
     lines.push(`Loại: ${clip(skus[0].name, 80) || "SKU"}${skus[0].price ? ` · ${clip(skus[0].price, 40)}` : ""}`);
   }
-  if (card.voiceLines.length) lines.push("", "Chi tiết trong tên sản phẩm", ...card.voiceLines.map((line) => `• ${line}`));
-  if (card.points.length) lines.push("", "Thông tin shop cung cấp, chưa xác minh độc lập", ...card.points.map(({ text }) => `• ${text}`));
+  if (card.mainPoints?.length) {
+    lines.push("", "Điểm chính (hook và giữa bài)", ...card.mainPoints.map(({ text }) => `• ${text}`));
+  } else {
+    if (card.voiceLines.length) lines.push("", "Chi tiết trong tên sản phẩm", ...card.voiceLines.map((line) => `• ${line}`));
+    if (card.points.length) lines.push("", "Thông tin shop cung cấp, chưa xác minh độc lập", ...card.points.map(({ text }) => `• ${text}`));
+  }
+  if (card.sidePoints?.length) {
+    lines.push("", "Tính năng phụ (nhắc tối đa một nhịp, không mở bài)", ...card.sidePoints.map(({ text }) => `• ${text}`));
+  }
   if (card.cautions.length) lines.push("", "Chi tiết cần tránh", ...card.cautions);
   if (brief.hashtags?.length) lines.push("", "Hashtag:", brief.hashtags.join(" "));
   if (!card.name && !card.points.length) {
@@ -206,14 +214,14 @@ const oldSellerOutline = block => block.replace(
   " in four beats: a product-specific hook, supporting evidence, a practical benefit, then the result."
 );
 // 2.7.42 also contained extra breathing directions.
-const previousFlexible = oldSellerOutline(webInstructions(30))
+const previousFlexible = oldSellerOutline(previousWebInstructions(30))
   .replace("at about 4.1 Vietnamese syllables per second including normal phrasing", "at about four Vietnamese syllables per second plus pauses")
   .replace("one overall voice direction", "delivery notes by line")
   .replace(/^Write each time range as start–end seconds\..*$/m,
     "Write each time range as start–end seconds. Allocate by spoken length and breaths, covering the exact objective duration. In AUDIO AND VOICE PERFORMANCE give a short specific delivery cue per line. One warm Southern Vietnamese female voice, speaking to one customer in a lively, candid conversation. Keep her tone and accent consistent on and off camera. Stress one idea at a time, let short answers land and take a small breath between thoughts. Keep the ending relaxed. Begin immediately. Speak each quoted line once in order. Only the quoted Vietnamese lines are spoken.");
 const fixedGoalInstructions = seconds => webInstructions(seconds, true);
-const stockInstructions = [webInstructions, fixedGoalInstructions, legacyWebInstructions, actionWebInstructions, visibilityWebInstructions, baseWebInstructions].flatMap(build => [
-  build(15), build(15).replace("52–60 syllables", "50–65 syllables"), build(30),
+const stockInstructions = [webInstructions, v383WebInstructions, previousWebInstructions, fixedGoalInstructions, legacyWebInstructions, actionWebInstructions, visibilityWebInstructions, baseWebInstructions].flatMap(build => [
+  build(15), build(15).replace("58–66 syllables", "62–70 syllables"), build(15).replace("58–66 syllables", "52–60 syllables"), build(15).replace("58–66 syllables", "50–65 syllables"), build(30),
   build(30).replace("110–115 syllables", "88–115 syllables"),
   build(30).replace("110–115 syllables", "100–125 syllables"),
 ].flatMap(current => {
@@ -225,10 +233,10 @@ const stockInstructions = [webInstructions, fixedGoalInstructions, legacyWebInst
     block.replace(beats, "syllables in four beats: a money sting, the product and its real convenience, a do-it-yourself situation, then the result. Do not end on a cart invitation."),
     block.replace(beats, "syllables with an immediate hook and a short friendly invitation to view the cart."),
   ];
-})).concat(previousFlexible, webInstructions(30).replace(
+})).concat(previousFlexible, [previousWebInstructions, webInstructions].map(build => build(30).replace(
   "One warm, close Southern Vietnamese female voice speaking directly to one customer. Start immediately and deliver the quoted lines once in order as one continuous conversation. Keep the same voice and pace across Dialogue and Voiceover. Let speech flow across every picture cut, including the invitation. Timestamps guide the pictures only. Use natural inflection for emphasis and finish the final word clearly.",
   "Use the voice already set for this project. Do not change accent, gender, age, pitch or timbre. Start immediately and deliver the quoted lines once in order as one continuous conversation. Keep one speaker across Dialogue and Voiceover. Do not add a second narrator. Let speech flow across every picture cut, including the invitation. Timestamps guide the pictures only. Finish the final word clearly.",
-));
+)));
 
 function customPreferences(text) {
   return stockInstructions.reduce((value, block) => value.replace(block, ""), tuneSystemPrompt(text)).trim();
@@ -238,6 +246,12 @@ function requestRules(systemPrompt, seconds) {
   const rules = [webInstructions(seconds), voiceWritingGuide(seconds), "Chỉ viết một bản. Ưu tiên cách mở phù hợp với món và lựa chọn của người dùng. Không đưa hướng dẫn viết thoại vào kết quả."].join("\n");
   const custom = adaptWebRules(customPreferences(systemPrompt), seconds);
   return !custom ? rules : custom + "\n\nThe following V7 format and duration override earlier output templates. Honor the user's creative preferences.\n" + rules;
+}
+
+function webComboRule(options) {
+  const mode = options.priceMode || "auto";
+  if (mode === "no_price") return "";
+  return comboPriceInstruction(detectPack(options.product, { skuName: options.skuName, usePagePrice: !!options.usePagePrice }));
 }
 
 function webUnitRule(options, duration) {
@@ -254,7 +268,7 @@ export function buildGptWebPrompt(options = {}) {
   const priceRule = priceMode === "soft_price" ? softPriceInstruction(pricePhrase ?? phraseForPrice(skuPrice))
     : priceMode === "no_price" ? "Không nói giá." : "";
   return [requestRules(systemPrompt, seconds), analysis, priceRule && !analysis.endsWith(priceRule) && priceRule,
-    webUnitRule(options, seconds), preferences(options)].filter(Boolean).join("\n\n");
+    webComboRule(options), webUnitRule(options, seconds), preferences(options)].filter(Boolean).join("\n\n");
 }
 
 /** Short price-in-dialogue line for GPT Project. No price when SKU amount is unverified. */
@@ -327,6 +341,9 @@ export function buildGptProjectPayload(options = {}) {
   if (sold) lines.push(`Đã bán: ${sold}.`);
   if (rating) lines.push(`Đánh giá: ${rating}.`);
   if (features) lines.push(`Đặc điểm: ${clip(features, 420)}.`);
+  if (card.sidePoints?.length) {
+    lines.push("Tính năng phụ (nhắc tối đa một nhịp, không mở bài): " + clip(card.sidePoints.map((p) => p.text).join(" · "), 240));
+  }
   if (card.cautions?.length) lines.push(`Cần tránh: ${clip(card.cautions.slice(0, 3).join("; "), 200)}.`);
   lines.push(
     "",
@@ -335,6 +352,8 @@ export function buildGptProjectPayload(options = {}) {
     `Giọng: ${clip(voice, 80)}.`,
     `Giá trong thoại: ${projectPriceSpeak({ priceMode, skuPrice, pricePhrase })}`,
   );
+  const comboRule = webComboRule(options);
+  if (comboRule) lines.push(comboRule);
   const unitRule = webUnitRule(options, seconds);
   if (unitRule) lines.push(unitRule);
   return [...lines, "Sử dụng ảnh đính kèm làm chuẩn sản phẩm.", preferences(options)].join("\n");

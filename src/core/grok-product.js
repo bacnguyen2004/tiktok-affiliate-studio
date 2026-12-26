@@ -1,4 +1,5 @@
 import { readTimelineSpeech } from "./sales-voice.js";
+import { PRODUCT_LOCK_RULES } from "./video-quality.js";
 import { CONVERSATIONAL_VOICE, promptSeconds } from "./universal.js";
 
 // A product title can include a second SKU or a gift which must not become a prop.
@@ -94,7 +95,7 @@ export function buildGrokProductPrompt(raw, options = {}) {
         start + "–" + cursor + " seconds — " + (index === 0 ? "Opening" : last ? "Closing" : "Product detail " + index),
         "",
         onCamera
-          ? "The presenter speaks beside the clearly visible product. Match the uploaded character photo. Keep the product supported and unchanged."
+          ? "The presenter holds and presents the product. Match the uploaded character photo. Keep the full item visible."
           : "Show a verified exterior detail that fits this line. Keep the complete product clearly visible.",
         "",
         (onCamera ? "Dialogue:" : "Voiceover:"),
@@ -109,7 +110,8 @@ export function buildGrokProductPrompt(raw, options = {}) {
       name && "Product: " + name,
       variant && "Selected SKU: " + variant + ".",
       jar && "Show one sealed jar throughout. The lid stays closed. Keep the original label intact.",
-      "The first attached product photo defines the exact model. Use other views only for matching details. Preserve silhouette, proportions, color, finish, markings and part count. Ignore alternative variants, gift artwork and listing graphics.",
+      "Choose a clear view matching the selected SKU. Use other photos only for matching details. Ignore other variants, gift artwork and listing graphics.",
+      ...PRODUCT_LOCK_RULES,
       "Keep the exact reference SKU recognizable in the opening and closing views. No duplicates, invented parts or added props.",
       presenter && "Match the presenter to the uploaded character photo. Preserve face, hair, skin texture and proportions.",
       "",
@@ -119,7 +121,7 @@ export function buildGrokProductPrompt(raw, options = {}) {
       "VIDEO STORY",
       ...story,
       "CAMERA AND VISUAL STYLE",
-      "Choose natural framing, camera movement, transitions and gestures for each line. Timestamps guide the pictures only. Keep one setting and the same product.",
+      "Choose natural framing, camera movement, transitions and gestures for each line. Timestamps align the pictures with the speech, never the speaking speed. Keep one setting and the same product.",
       "",
       "AUDIO AND VOICE PERFORMANCE",
       CONVERSATIONAL_VOICE,
@@ -159,7 +161,8 @@ export function buildGrokProductPrompt(raw, options = {}) {
     name && "Product: " + name,
     variant && "Selected SKU: " + variant + ".",
     jar && "Show one sealed jar throughout. The lid stays closed. Keep the original label intact.",
-    "The first attached product photo defines the exact model. Use other views only for matching details. Preserve silhouette, proportions, color, finish, markings and part count. Ignore alternative variants, gift artwork and listing graphics.",
+    "Choose a clear view matching the selected SKU. Use other photos only for matching details. Ignore other variants, gift artwork and listing graphics.",
+    ...PRODUCT_LOCK_RULES,
     "Keep the exact reference SKU stationary on a surface. Show the complete outline in the opening and closing views. No carrying, handling, duplicates, invented parts, simulated results or added props.",
     presenter && "Match " + (person || "the presenter") + " to the uploaded character photo. Preserve face, hair, skin texture and proportions. The presenter appears only in the opening shot.",
     "",
@@ -169,7 +172,7 @@ export function buildGrokProductPrompt(raw, options = {}) {
     "VIDEO STORY",
     ...timeline,
     "CAMERA AND VISUAL STYLE",
-    "Hard cuts: product hero, detail close-ups, steady closing hero. Use static framing or a tiny camera move. No pans through the room, morphs or walking transitions.",
+    "Keep the full outline visible even for detail views. Use steady framing. No pans through the room, morphs or walking transitions.",
     "Change angles only at the six marked hard cuts. All views share the same setting and lighting. Keep unseen sides and unverified features out of frame.",
     "",
     "AUDIO AND VOICE PERFORMANCE",

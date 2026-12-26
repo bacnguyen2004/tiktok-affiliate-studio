@@ -49,7 +49,7 @@ const good = parseAndNormalizeDirectorResponse(JSON.stringify({ fullVoiceover: v
 ok(good.scenes.length === parts.length && good.scenes.map((s) => s.dialogue).join(" ") === vo, "GPT's own sentence split is kept");
 
 const html = read("src/sidepanel.html");
-ok(html.includes("GPT viết trọn lời thoại bán hàng trước, rồi tự chia clip và góc quay theo đúng nhịp câu.") && !html.includes("GPT tự chọn thời lượng khoảng 15–30 giây"), "Step 3 hint reflects voiceover-first flow");
-ok(html.includes("Grok dùng 7 cảnh quay sản phẩm"), "rest of Step 3 hint kept");
-ok(JSON.parse(read("manifest.json")).version === "3.7.2" && read("CHANGELOG.md").includes("## 3.7.2"), "version 3.7.2");
+ok(html.includes("Kịch bản bán hàng") && html.includes("Viết thoại + prompt Grok"), "Step 3 is the restored one-video writer");
+ok(!html.includes("GPT viết trọn lời thoại bán hàng trước") && !html.includes("Grok dùng 7 cảnh quay sản phẩm"), "director hint removed");
+ok(JSON.parse(read("manifest.json")).version === "3.8.38" && read("CHANGELOG.md").includes("## 3.8.38") && read("CHANGELOG.md").includes("## 3.8.33"), "version 3.8.38");
 console.log("v3.7.2 voiceover-first director OK: " + checks + " checks");

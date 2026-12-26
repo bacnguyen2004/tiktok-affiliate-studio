@@ -6,7 +6,7 @@ export async function fillGrokComposer(payload) {
   const clearFirst = payload?.clearFirst !== false;
   const text = String(payload?.text || "");
   const imageBagKey = String(payload?.imageBagKey || "");
-  const imageUrls = (payload?.imageUrls || []).filter(Boolean).slice(0, 6);
+  const imageUrls = (payload?.imageUrls || []).filter(Boolean).slice(0, 8);
   const characterDataUrls = (payload?.characterDataUrls || []).filter((url) => String(url).startsWith("data:image")).slice(0, 4);
   if (!text) return { ok: false, filled: false, attached: 0, sent: false, error: "Chưa có prompt." };
   if (!imageBagKey && !imageUrls.length && !characterDataUrls.length) {
@@ -126,17 +126,34 @@ export async function fillGrokComposer(payload) {
     return deepQuery("button, [role='button']").some(button => visible(button) &&
       /stop-button|stop generation|stop generating|stop response|dừng tạo|dừng phản hồi|^\s*(stop|dừng)\s*$/i.test(labelOf(button)));
   }
+  const compactText = (value) => String(value || "").replace(/\s+/g, "");
+  const stripMentions = (value) => String(value || "").replace(/@[\w.-]+\.(?:jpe?g|png|webp|avif)\b/gi, "");
+  function draftOf(el) {
+    if (!el) return "";
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value || "";
+    return el.innerText || el.textContent || "";
+  }
   function countPosted() {
-    // Count only messages that start with the prompt, without image mention text
-    // glued immediately before it (attachments should remain separate).
-    const key = text.replace(/\s+/g, "").slice(0, 120);
-    const page = document.body.innerText.replace(/\s+/g, "");
+    // Count posted user messages. The unsent composer draft is not a post.
+    const key = compactText(text).slice(0, 120);
+    if (!key) return 0;
+    const users = deepQuery('[data-message-author-role="user"]');
+    if (users.length) {
+      return users.filter((el) => compactText(stripMentions(el.innerText || el.textContent || "")).includes(key)).length;
+    }
+    const page = compactText(document.body?.innerText || "");
+    const draft = compactText(stripMentions(draftOf(findComposer())));
+    let haystack = page;
+    if (draft) {
+      const at = haystack.lastIndexOf(draft);
+      if (at >= 0) haystack = haystack.slice(0, at) + haystack.slice(at + draft.length);
+    }
     let count = 0;
     let from = 0;
     for (;;) {
-      const at = page.indexOf(key, from);
+      const at = haystack.indexOf(key, from);
       if (at < 0) return count;
-      const prefix = page.slice(Math.max(0, at - 120), at);
+      const prefix = haystack.slice(Math.max(0, at - 120), at);
       if (!/@[\w.-]+\.(?:jpe?g|png|webp|avif)$/i.test(prefix)) count += 1;
       from = at + key.length;
     }
@@ -203,8 +220,8 @@ export async function fillGrokComposer(payload) {
 
   function nearComposer(rect) {
     const box = composer.getBoundingClientRect();
-    // Attachment strip sits on / just above the textbox — ignore chat history higher up.
-    return rect.bottom <= box.bottom + 24 && rect.top >= box.top - 260;
+    // Only the attach strip on the composer — not thumbs in the posted message above.
+    return rect.bottom <= box.bottom + 24 && rect.top >= box.top - 110;
   }
 
   // Attachment strip often sits beside the textbox; walk up until previews/+N are in scope.
@@ -289,7 +306,7 @@ export async function fillGrokComposer(payload) {
       for (const button of deepQuery("button, [role='button']", root)) {
         if (!visible(button)) continue;
         const label = labelOf(button);
-        if (/remove|xóa|delete|dismiss|gỡ/.test(label)) removers.push(button);
+        if (/remove|xóa|delete|dismiss|gỡ|^close$|^×$|^✕$|^x$/.test(label.trim())) removers.push(button);
       }
       // Grok often uses a bare X on each thumbnail (no "remove image" label).
       // Hover the chip first so the control mounts, then click small buttons on/near the img.
@@ -325,20 +342,17 @@ export async function fillGrokComposer(payload) {
     await sleep(80);
   }
 
-  // ALWAYS check origin, busy state, and existing draft BEFORE clearing or starting a fresh chat.
-  if (automatic) {
-    const onGrok = /^https:\/\/(www\.)?grok\.com$/i.test(location.origin);
-    const onMuse = /^https:\/\/(www\.)?muse\.ai$/i.test(location.origin);
-    const site = onMuse ? "Muse" : "Grok";
-    if (!onGrok && !onMuse) {
-      return { sent: false, error: `${site} chưa mở đúng. Kiểm tra đăng nhập rồi thử lại.` };
-    }
-    if (busy()) {
-      return { sent: false, error: `${site} đang trả lời. Đợi xong rồi Đưa Grok lại.` };
-    }
-    if (composerText().trim()) {
-      return { sent: false, error: `${site} đang có bản nháp sẵn trong ô chat. Đã giữ nguyên, không xóa đè.` };
-    }
+  const onGrok = /^https:\/\/(www\.)?grok\.com$/i.test(location.origin);
+  const onMuse = /^https:\/\/(www\.)?muse\.ai$/i.test(location.origin);
+  const site = onMuse ? "Muse" : "Grok";
+  if (!onGrok && !onMuse) {
+    return { sent: false, error: `${site} chưa mở đúng. Kiểm tra đăng nhập rồi thử lại.` };
+  }
+  if (busy()) {
+    return { sent: false, error: `${site} đang tạo video. Đóng tab này hoặc Chat mới, rồi Đưa Grok lại.` };
+  }
+  if (automatic && composerText().trim()) {
+    return { sent: false, error: `${site} đang có bản nháp sẵn trong ô chat. Đã giữ nguyên, không xóa đè.` };
   }
 
   if (freshChat) await startFreshChat();
@@ -418,7 +432,9 @@ export async function fillGrokComposer(payload) {
     return downloads.filter(Boolean);
   }
 
-  const productOnly = await loadProductFiles();
+  const productLoaded = await loadProductFiles();
+  const productCap = expectedProductCount > 0 ? expectedProductCount : productLoaded.length;
+  const productOnly = productLoaded.slice(0, Math.max(0, productCap));
   const files = [...productOnly];
   const productFiles = productOnly.length;
   let characterFiles = 0;
@@ -644,9 +660,8 @@ export async function fillGrokComposer(payload) {
   // Soften @mention clear failure: still try to send if prompt matches after strip.
   let sent = false;
   if (filled && allFilesReady) {
-    let send;
-    for (let attempt = 0; attempt < (automatic ? 96 : 12) && !send; attempt++) {
-      send = deepQuery("button, [role='button']").find((button) => {
+    function findSendButton() {
+      return deepQuery("button, [role='button']").find((button) => {
         if (!button || !visible(button) || button.disabled) return false;
         if (typeof button.getAttribute === "function" && button.getAttribute("aria-disabled") === "true") return false;
         const label = labelOf(button);
@@ -658,6 +673,57 @@ export async function fillGrokComposer(payload) {
           || /\b(send|submit)\b|gửi/.test(label)
           || (composer.closest("form")?.contains(button) && button.getAttribute("type") === "submit" && !name);
       });
+    }
+    function pressEnter() {
+      const box = findComposer();
+      if (!box || typeof KeyboardEvent !== "function") return;
+      try { box.focus(); } catch { /* ignore */ }
+      for (const type of ["keydown", "keypress", "keyup"]) {
+        try {
+          box.dispatchEvent(new KeyboardEvent(type, {
+            key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true,
+          }));
+        } catch { /* ignore */ }
+      }
+    }
+    function fireSend(button) {
+      if (button) {
+        try { button.click(); } catch { /* ignore */ }
+      }
+      pressEnter();
+    }
+    function composerCleared() {
+      const box = findComposer();
+      return !box || !compact(stripImageMentions(draftOf(box)));
+    }
+    function sendConfirmed(pathBefore) {
+      const key = compact(text).slice(0, 120);
+      const users = deepQuery('[data-message-author-role="user"]');
+      if (key && users.some((el) => compact(stripImageMentions(el.innerText || el.textContent || "")).includes(key))) {
+        return true;
+      }
+      if (countPosted() > postedBefore) return true;
+      const pathNow = String(globalThis.location?.pathname || "");
+      const chatMoved = /\/(?:c|chat|conversation)\//i.test(pathNow) && pathNow !== pathBefore;
+      const empty = composerCleared();
+      const posted = countPosted();
+      if (empty && (posted >= 1 || chatMoved)) return true;
+      if (busy() && empty && (posted >= 1 || chatMoved)) return true;
+      return false;
+    }
+    async function dismissLeftoverChips() {
+      if (previewCount() > 0) await clearComposerAttachments();
+      for (const button of deepQuery("button, [role='button']")) {
+        if (!visible(button)) continue;
+        const name = String(button.ariaLabel || button.title || button.textContent || "").trim();
+        if (!/^(thử lại|retry|try again)$/i.test(name)) continue;
+        if (/regenerate|tạo lại|make video/i.test(labelOf(button))) continue;
+        try { button.click(); } catch { /* ignore */ }
+      }
+    }
+    let send;
+    for (let attempt = 0; attempt < (automatic ? 96 : 12) && !send; attempt++) {
+      send = findSendButton();
       if (!send) await sleep(250);
     }
     if (send && promptIsInComposer()) {
@@ -694,20 +760,27 @@ export async function fillGrokComposer(payload) {
           }));
         } catch { /* session storage can be unavailable */ }
       }
-      send.click();
+      const pathBefore = String(globalThis.location?.pathname || "");
+      fireSend(send);
       sent = true;
       if (automatic) {
         sent = false;
-        for (let i = 0; i < 40; i++) {
-          await sleep(300);
-          const box = findComposer();
-          const cleared = !box || !(box.value || box.innerText || "").trim();
-          if (cleared && countPosted() > postedBefore) {
+        const retries = [8, 20, 40];
+        for (let i = 0; i < 80; i++) {
+          await sleep(250);
+          if (sendConfirmed(pathBefore)) {
             sent = true;
             break;
           }
+          if (retries.includes(i) && promptIsInComposer() && !busy()) {
+            await dismissLeftoverChips();
+            composer = findComposer() || composer;
+            fireSend(findSendButton());
+          }
         }
+        if (!sent && sendConfirmed(pathBefore)) sent = true;
         if (!sent) return { sent: false, error: "Đã bấm gửi nhưng chưa xác nhận được. Kiểm tra Grok trước khi thử lại." };
+        if (previewCount() > 0 && composerCleared()) await dismissLeftoverChips();
       }
     }
   }

@@ -7,6 +7,7 @@ import { directorAudio } from "../core/grok-product.js";
 import { buildCompactScenesFromMasterPrompt, restoreScenePrompt } from "../core/director-scenes.js";
 import { looksLikeMasterPromptV7 } from "../core/clipboard-prompt.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
+import { pickGrokProductUrls } from "../core/image-filter.js";
 
 export const state = {
   activeTab: "product",
@@ -76,7 +77,7 @@ export function switchTab(name) {
 }
 
 export function currentMasterPromptText() {
-  const ta = $("textarea-master-prompt");
+  const ta = $("master-prompt");
   if (ta) return ta.value.trim();
   const p = state.currentProject;
   return String(
@@ -124,7 +125,14 @@ export function updateStepperAndChecklist() {
   const p = state.currentProject;
   const hasProduct = !!p?.product?.productId;
   const selectedImages = p?.selectedImages || [];
-  const hasImages = selectedImages.length > 0;
+  const grokImgs = pickGrokProductUrls(
+    p,
+    selectedImages,
+    state.selectedSkuIndex !== "" && state.selectedSkuIndex != null
+      ? state.selectedSkuIndex
+      : p?.selectedSkuIndex,
+  );
+  const hasImages = grokImgs.length > 0 || selectedImages.length > 0;
   const promptText = currentMasterPromptText();
   const hasPrompt = promptText.length >= 200;
   const v7Valid = looksLikeMasterPromptV7(promptText);
@@ -146,7 +154,7 @@ export function updateStepperAndChecklist() {
   setCheck("chk-item-product", hasProduct ? "ok" : "fail");
   setCheck("chk-item-images", hasImages ? "ok" : "fail");
   const imgCount = $("grok-img-count");
-  if (imgCount) imgCount.textContent = String(selectedImages.length);
+  if (imgCount) imgCount.textContent = String(grokImgs.length || selectedImages.length);
 
   const char = activeCharacter();
   const charNote = $("grok-char-note");

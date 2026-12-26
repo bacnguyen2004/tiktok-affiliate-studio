@@ -33,7 +33,7 @@ for (const duration of [15, 30]) {
     buildChatGptBundle({ product }, null, config), webRequest({ product, duration, settings: config }),
   ]) {
     assert.equal(text.includes("95–125 tiếng"), duration === 30);
-    assert.equal(text.includes("52–60 tiếng"), duration === 15);
+    assert.equal(text.includes("58–66 tiếng"), duration === 15);
   }
 }
 const make = (text, context = ctx) => prepareNarration(JSON.stringify({
@@ -41,7 +41,7 @@ const make = (text, context = ctx) => prepareNarration(JSON.stringify({
 }), context);
 const original = make(first);
 const revised = make(second);
-assert.deepEqual([countSpeech(first), original.duration, countSpeech(second), revised.duration], [51, 12, 95, 23]);
+assert.deepEqual([countSpeech(first), original.duration, countSpeech(second), revised.duration], [51, 13, 95, 24]);
 assert.ok(narrationNeedsExpand(original, 30, writer));
 assert.equal(narrationNeedsExpand(revised, 30, writer), false);
 assert.equal(narrationNeedsExpand({ voiceScript: "từ ".repeat(80) }, 30, writer), true);
@@ -69,7 +69,7 @@ assert.match(read(retry).expandReason, /thao tác mặc định/);
 assert.equal(preferExpandedNarration(original, make(first.replace("Cái ấm này chưa", "Mọi người nhìn kỹ mẫu này nha. Cái ấm này chưa")), writer), false);
 assert.equal(preferExpandedNarration(original, make(second.replace("mà giá chưa đến một trăm hai mươi ngàn", "đó các bác")), writer), false);
 const pack = assembleLocalPack(revised, ctx);
-assert.equal(pack.scenes.at(-1).end, 23);
+assert.equal(pack.scenes.at(-1).end, 24);
 assert.equal(readTimelineSpeech(renderMasterPrompt(pack)).join(" "), second);
 
 const bag = {

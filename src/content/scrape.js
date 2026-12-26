@@ -217,6 +217,98 @@
   }
 
   /** Ảnh bìa chính từ product_base.images (ưu tiên cao nhất). */
+  function pickSkuImage(s) {
+    if (!s || typeof s !== "object") return "";
+    const raw = [];
+    harvestSkuUrls(s, raw, 0);
+    for (const url of raw) {
+      const n = acceptSkuImage(url);
+      if (n) return n;
+    }
+    return "";
+  }
+
+  function harvestSkuUrls(node, out, depth) {
+    if (!node || depth > 6) return;
+    if (typeof node === "string") {
+      if (/^https?:\/\//.test(node) && /(ibyteimg|tiktokcdn|byteimg|ttcdn)/i.test(node)) out.push(node);
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.slice(0, 30).forEach((x) => harvestSkuUrls(x, out, depth + 1));
+      return;
+    }
+    if (typeof node !== "object") return;
+    for (const k of Object.keys(node)) harvestSkuUrls(node[k], out, depth + 1);
+  }
+
+  function collectNamedSpecImages(info) {
+    const out = [];
+    const seen = new Set();
+    function walk(node, depth) {
+      if (!node || depth > 8 || typeof node !== "object") return;
+      if (seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        node.slice(0, 80).forEach((x) => walk(x, depth + 1));
+        return;
+      }
+      const name = String(
+        node.spec_value || node.prop_value || node.value_name || node.spec_value_name || node.name || "",
+      ).trim();
+      const raw = [];
+      collectImageUrlsFromValue(
+        node.image || node.img || node.spec_image || node.icon || node.thumbnail || node.sku_img || node.pic,
+        raw,
+      );
+      if (name && raw.length) {
+        const img = acceptSkuImage(raw[0]);
+        if (img) out.push({ name, image: img });
+      }
+      for (const k of Object.keys(node)) {
+        if (k === "skus" || k === "sku_list") continue;
+        walk(node[k], depth + 1);
+      }
+    }
+    walk(info, 0);
+    return out;
+  }
+
+  function skuTilesFromDom() {
+    const tiles = [];
+    const imgs = document.querySelectorAll(
+      "img[src*='ibyteimg'], img[src*='tiktokcdn'], img[src*='byteimg'], img[data-src*='ibyteimg'], img[data-src*='tiktokcdn']",
+    );
+    imgs.forEach((img) => {
+      const box = img.closest("button, [role='button'], label, li, div") || img.parentElement;
+      if (!box) return;
+      const t = (box.innerText || "").replace(/\s+/g, " ").trim();
+      if (!t || t.length > 80) return;
+      if (/₫|đã bán|flash sale|freeship/i.test(t) && !/chổi|loại|combo|dẹt|tròn|xám|xanh/i.test(t)) return;
+      const src = img.currentSrc || img.src || img.getAttribute("data-src") || "";
+      const n = acceptSkuImage(src);
+      if (!n) return;
+      tiles.push({ name: t, image: n });
+    });
+    document.querySelectorAll("[style*='ibyteimg'], [style*='tiktokcdn'], [style*='byteimg']").forEach((el) => {
+      const m = String(el.getAttribute("style") || "").match(/url\(["']?(https?:[^"')]+)/i);
+      if (!m) return;
+      const box = el.closest("button, [role='button'], label, li, div") || el;
+      const t = (box.innerText || "").replace(/\s+/g, " ").trim();
+      if (!t || t.length > 80) return;
+      const n = acceptSkuImage(m[1]);
+      if (n) tiles.push({ name: t, image: n });
+    });
+    return tiles;
+  }
+
+  function matchSkuImage(name, named, tiles) {
+    const fromNamed = named.find((row) => namesMatchSku(name, row.name));
+    if (fromNamed?.image) return fromNamed.image;
+    const fromTile = tiles.find((row) => namesMatchSku(name, row.name));
+    return fromTile?.image || "";
+  }
+
   function extractCoverImagesFromInfo(info) {
     if (!info || typeof info !== "object") return [];
     const raw = [];
@@ -386,9 +478,47 @@
   }
 
   function preferLargeVariant(url) {
-    return url
+    return String(url || "")
       .replace(/~tplv-([^/:]+)-resize-webp:\d+:\d+/i, "~tplv-$1-resize-webp:1200:1200")
-      .replace(/~tplv-([^/:]+)-resize:\d+:\d+/i, "~tplv-$1-resize:1200:1200");
+      .replace(/~tplv-([^/:]+)-resize:\d+:\d+/i, "~tplv-$1-resize:1200:1200")
+      .replace(/resize-webp:\d+:\d+/i, "resize-webp:1200:1200")
+      .replace(/(?<![~\w])resize:\d+:\d+/gi, "resize:1200:1200");
+  }
+
+  function acceptSkuImage(url) {
+    if (!url || typeof url !== "string") return "";
+    if (!/^https?:\/\//.test(url)) return "";
+    if (!/(ibyteimg|tiktokcdn|byteimg|ttcdn)/i.test(url)) return "";
+    if (/avatar|avt-|emoji|badge|sprite|qrcode|qr_code/i.test(url)) return "";
+    return preferLargeVariant(url);
+  }
+
+  function foldVi(s) {
+    return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function skuShapeKey(name) {
+    const f = foldVi(name);
+    if (/\bcombo\b/.test(f) || /2\s*choi/.test(f)) return "combo";
+    if (/\bxanh\b/.test(f)) return "xanh";
+    if (/\btron\b/.test(f)) return "tron";
+    if (/\bdet\b/.test(f) || /\bdep\b/.test(f)) return "det";
+    return f;
+  }
+
+  function namesMatchSku(skuName, tileName) {
+    const a = foldVi(skuName);
+    const b = foldVi(tileName);
+    if (!a || !b) return false;
+    if (a === b || a.includes(b) || b.includes(a)) return true;
+    const ka = skuShapeKey(a);
+    const kb = skuShapeKey(b);
+    return ka && kb && ka === kb && ka !== a && kb !== b;
   }
 
   /** Read "9/9" counter (chỉ để hiển thị kỳ vọng, không cắt ảnh). */
@@ -1099,6 +1229,7 @@
             name: String(name || ""),
             price: skuPrice,
             priceSource: skuPrice ? "sku" : "unknown",
+            image: pickSkuImage(s),
           });
         }
       }
@@ -1113,6 +1244,14 @@
         }
       }
     }
+    const namedSpecs = collectNamedSpecImages(info);
+    const tiles = skuTilesFromDom();
+    for (const s of skus) {
+      const matched = matchSkuImage(s.name, namedSpecs, tiles);
+      if (matched) s.image = matched;
+    }
+    const skuImgs = skus.map((s) => s.image).filter(Boolean);
+    if (skuImgs.length) gallery = normalizeGallery([...skuImgs, ...gallery], 80);
 
     let pageUrl = location.href.split("#")[0];
     try {

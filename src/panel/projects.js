@@ -4,6 +4,8 @@
 
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange } from "./state.js";
+import { applySkuIdentityPhotos } from "./images.js";
+import { inferSkuIndex } from "../core/image-filter.js";
 
 const STATUS_LABELS = {
   NEW: "Mới",
@@ -42,7 +44,13 @@ export async function loadProject(productId) {
   const res = await sendBg({ type: "GET_PROJECT", productId });
   if (!res?.ok || !res.project) return;
   state.currentProject = res.project;
-  state.selectedSkuIndex = "";
+  let skuIdx = res.project.selectedSkuIndex;
+  if (skuIdx === "" || skuIdx == null) {
+    const inferred = inferSkuIndex(res.project.product, res.project.selectedImages);
+    if (inferred != null) skuIdx = inferred;
+  }
+  state.selectedSkuIndex = skuIdx === "" || skuIdx == null ? "" : String(skuIdx);
+  if (state.selectedSkuIndex !== "") applySkuIdentityPhotos(state.selectedSkuIndex);
   state.confirmedSkuPrice = "";
   const sel = $("select-project");
   if (sel) sel.value = productId;
@@ -117,6 +125,7 @@ export function renderCurrentProduct() {
     skuSel.innerHTML = opts.join("");
     skuSel.value = state.selectedSkuIndex;
   }
+  renderSkuThumbs();
   updateSkuNote();
 
   const descPre = $("product-desc-preview");
@@ -126,19 +135,76 @@ export function renderCurrentProduct() {
   }
 }
 
+function renderSkuThumbs() {
+  const row = $("sku-thumb-row");
+  if (!row) return;
+  const skus = state.currentProject?.product?.skus || [];
+  if (!skus.length) {
+    row.innerHTML = "";
+    updateSkuPreview();
+    return;
+  }
+  const selected = String(state.selectedSkuIndex);
+  row.innerHTML = skus.map((sku, idx) => {
+    const name = esc(sku.name || `Loại ${idx + 1}`);
+    const on = selected === String(idx) ? " selected" : "";
+    const img = sku.image
+      ? `<img src="${esc(sku.image)}" alt="${name}" />`
+      : `<div class="sku-chip-empty">Chưa có ảnh</div>`;
+    return `<button type="button" class="sku-chip${on}" data-sku-idx="${idx}" title="${name}">${img}<span>${name}</span></button>`;
+  }).join("");
+  row.querySelectorAll(".sku-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = btn.dataset.skuIdx;
+      state.selectedSkuIndex = idx;
+      const skuSel = $("select-sku");
+      if (skuSel) skuSel.value = idx;
+      renderSkuThumbs();
+      updateSkuNote();
+      applySkuIdentityPhotos(idx);
+    });
+  });
+  updateSkuPreview();
+}
+
+function updateSkuPreview() {
+  const box = $("sku-preview");
+  const img = $("sku-preview-img");
+  const cap = $("sku-preview-caption");
+  const skus = state.currentProject?.product?.skus || [];
+  const sku = skus[Number(state.selectedSkuIndex)];
+  if (!box || !img) return;
+  if (!sku) {
+    box.classList.add("hidden");
+    return;
+  }
+  box.classList.remove("hidden");
+  if (sku.image) {
+    img.hidden = false;
+    img.src = sku.image;
+    if (cap) cap.textContent = `${sku.name || "Phân loại"} — ảnh ô Kích thước. Đúng dáng này thì tool lấy đúng.`;
+  } else {
+    img.removeAttribute("src");
+    img.hidden = true;
+    if (cap) cap.textContent = `${sku.name || "Phân loại"} — chưa lấy được ảnh ô Kích thước. Reload, lấy lại SP.`;
+  }
+}
+
 function updateSkuNote() {
   const note = $("sku-price-note");
   if (!note) return;
   const skus = state.currentProject?.product?.skus || [];
   if (state.selectedSkuIndex === "" || !skus.length) {
     note.textContent = skus.length > 1
-      ? `Có ${skus.length} phân loại. Chọn đúng phân loại để đọc giá chính xác.`
+      ? `Có ${skus.length} phân loại. Bấm ảnh loại để kiểm tra tool lấy đúng thumb.`
       : "";
+    updateSkuPreview();
     return;
   }
   const sku = skus[Number(state.selectedSkuIndex)];
   if (!sku) {
     note.textContent = "";
+    updateSkuPreview();
     return;
   }
   if (sku.priceSource === "sku" && sku.price) {
@@ -146,6 +212,7 @@ function updateSkuNote() {
   } else {
     note.textContent = "Phân loại này chưa có giá riêng — Studio sẽ bỏ giá trừ khi bạn nhập giá xác nhận bên dưới.";
   }
+  updateSkuPreview();
 }
 
 export async function checkPendingCaptcha() {
@@ -154,38 +221,74 @@ export async function checkPendingCaptcha() {
   if (box) box.classList.toggle("hidden", !res?.pending);
 }
 
-export function initProjectsPanel() {
-  $("btn-fetch-product")?.addEventListener("click", async () => {
-    const input = $("input-tiktok-url");
-    const link = input?.value?.trim() || "";
-    if (!link) {
-      setBanner("Vui lòng dán link sản phẩm TikTok Shop trước khi bấm Lấy SP.", "warning");
+function currentProductLink() {
+  const p = state.currentProject?.product;
+  if (p?.pageUrl) return p.pageUrl;
+  if (p?.productId) return `https://www.tiktok.com/view/product/${p.productId}`;
+  return $("input-tiktok-url")?.value?.trim() || "";
+}
+
+async function fetchTikTokProduct(link, { rescan = false } = {}) {
+  if (!link) {
+    setBanner("Vui lòng dán link sản phẩm TikTok Shop trước khi bấm Lấy SP.", "warning");
+    return;
+  }
+  const input = $("input-tiktok-url");
+  if (input && !input.value.trim()) input.value = link;
+  const fetchBtn = $("btn-fetch-product");
+  const rescanBtn = $("btn-rescan-skus");
+  if (fetchBtn) fetchBtn.disabled = true;
+  if (rescanBtn) rescanBtn.disabled = true;
+  setBanner(rescan ? "Đang quét lại ảnh phân loại trên trang SP..." : "Đang mở TikTok Shop và trích xuất dữ liệu sản phẩm...", "info");
+  try {
+    const res = await sendBg({ type: "FETCH_PRODUCT", link });
+    await checkPendingCaptcha();
+    if (res?.status === "CAPTCHA_REQUIRED") {
+      setBanner("TikTok yêu cầu giải Captcha. Giải trên tab vừa mở rồi bấm «Tiếp tục lấy SP».", "warning");
       return;
     }
-    const btn = $("btn-fetch-product");
+    if (!res?.ok) {
+      setBanner(res?.error || res?.message || "Không lấy được sản phẩm TikTok.", "error");
+      return;
+    }
+    const tone = res.warning ? "warning" : "success";
+    const withImg = (res.product?.skus || []).filter((s) => s.image).length;
+    const skuN = (res.product?.skus || []).length;
+    setBanner(
+      rescan
+        ? (withImg ? `Đã quét ${withImg}/${skuN} ảnh phân loại.` : "Đã quét lại nhưng chưa thấy thumb ô Kích thước. Mở tab SP, kéo tới mục phân loại rồi bấm lại.")
+        : (res.message || "Đã lấy xong sản phẩm TikTok Shop!"),
+      withImg || !rescan ? tone : "warning",
+    );
+    if (res.product?.productId) await refreshProjects(res.product.productId);
+    else await refreshProjects();
+  } finally {
+    if (fetchBtn) fetchBtn.disabled = false;
+    if (rescanBtn) rescanBtn.disabled = false;
+  }
+}
+
+export function initProjectsPanel() {
+  $("btn-fetch-product")?.addEventListener("click", () => {
+    fetchTikTokProduct($("input-tiktok-url")?.value?.trim() || currentProductLink());
+  });
+  $("btn-open-tiktok-shop")?.addEventListener("click", async () => {
+    const btn = $("btn-open-tiktok-shop");
     if (btn) btn.disabled = true;
-    setBanner("Đang mở TikTok Shop và trích xuất dữ liệu sản phẩm...", "info");
+    setBanner("Đang mở TikTok Shop...", "info");
     try {
-      const res = await sendBg({ type: "FETCH_PRODUCT", link });
-      await checkPendingCaptcha();
-      if (res?.status === "CAPTCHA_REQUIRED") {
-        setBanner("TikTok yêu cầu giải Captcha. Giải trên tab vừa mở rồi bấm «Tiếp tục lấy SP».", "warning");
-        return;
-      }
+      const res = await sendBg({ type: "OPEN_TIKTOK_SHOP" });
       if (!res?.ok) {
-        setBanner(res?.error || res?.message || "Không lấy được sản phẩm TikTok.", "error");
+        setBanner(res?.error || "Không mở được TikTok Shop.", "error");
         return;
       }
-      const tone = res.warning ? "warning" : "success";
-      setBanner(res.message || "Đã lấy xong sản phẩm TikTok Shop!", tone);
-      if (res.product?.productId) {
-        await refreshProjects(res.product.productId);
-      } else {
-        await refreshProjects();
-      }
+      setBanner(res.reused ? "Đã chuyển sang tab TikTok Shop đang mở." : "Đã mở TikTok Shop. Đăng nhập shop nếu chưa.", "success");
     } finally {
       if (btn) btn.disabled = false;
     }
+  });
+  $("btn-rescan-skus")?.addEventListener("click", () => {
+    fetchTikTokProduct(currentProductLink(), { rescan: true });
   });
 
   $("btn-captcha-continue")?.addEventListener("click", async () => {
@@ -225,7 +328,9 @@ export function initProjectsPanel() {
 
   $("select-sku")?.addEventListener("change", (e) => {
     state.selectedSkuIndex = e.target.value;
+    renderSkuThumbs();
     updateSkuNote();
+    if (e.target.value !== "") applySkuIdentityPhotos(e.target.value);
   });
 
   $("input-confirmed-price")?.addEventListener("input", (e) => {

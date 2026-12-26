@@ -1,12 +1,12 @@
 /** v3.1.5 Grok Vietnamese speaking-pace estimation. */
 
 // ---------------------------------------------------------------------------
-// Grok reads Vietnamese at about 3.6 spoken syllables/second (observed ~3.7),
-// not the 4.1 words/second the flexible estimate assumed. Numbers, units and
-// model codes are read as several syllables (1500W ≈ "một nghìn năm trăm oát").
+// Grok reads Vietnamese at about 3.9 spoken syllables/second overall
+// (Elmich 25s clip: speech ended at 21.8s when the prompt asked for 25s at 3.6/s).
+// Numbers, units and model codes are read as several syllables (1500W ≈ "một nghìn năm trăm oát").
 // ---------------------------------------------------------------------------
 
-export const GROK_SYLLABLES_PER_SECOND = 3.6;
+export const GROK_SYLLABLES_PER_SECOND = 3.9;
 export const GROK_END_BUFFER_SECONDS = 2;
 
 function viUnder100(n) {
@@ -87,18 +87,12 @@ export function spokenSyllables(text) {
   return total;
 }
 
-function pauseSeconds(text) {
-  const src = String(text || "");
-  const stops = src.match(/[.!?…]+/g)?.length || 0;
-  const commas = src.match(/[,;:](?!\d)/g)?.length || 0;
-  return stops * 0.25 + commas * 0.12;
-}
-
-/** Seconds Grok needs to read the text, including short pauses and a ~2s end buffer. */
+/** Seconds Grok needs to read the text, including phrasing pauses and a ~2s end buffer.
+ *  3.9/s is the overall observed pace (pauses already included). */
 export function grokSpeechSeconds(text) {
   const syl = spokenSyllables(text);
   if (!syl) return 0;
-  return syl / GROK_SYLLABLES_PER_SECOND + pauseSeconds(text) + GROK_END_BUFFER_SECONDS;
+  return syl / GROK_SYLLABLES_PER_SECOND + GROK_END_BUFFER_SECONDS;
 }
 
 // v3.7.0: GPT Director multi-shot clips — fast TikTok affiliate pace (~3.9 spoken syllables/second).
@@ -129,7 +123,7 @@ function fmt(n) {
 /**
  * v3.1.5: before sending to Grok, make sure a 30s-preset video is not squeezed shorter than
  * Grok can actually read. If the prompt asks for 16–29 seconds and Grok needs >= 25s
- * (expanded syllables at ~3.6/s + pauses + 2s end buffer), stretch it to 30s and rescale
+ * (expanded syllables at ~3.9/s + 2s end buffer), stretch it to 30s and rescale
  * every scene timestamp proportionally. Speech is never changed. Idempotent.
  */
 export function fitGrokDuration(masterPrompt, { preset = 30 } = {}) {

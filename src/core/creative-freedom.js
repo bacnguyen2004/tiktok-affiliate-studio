@@ -1,4 +1,15 @@
-/** Compatibility only for stored V6 drafts. New requests use universal.js. */
+import { PRODUCT_LOCK_RULES, PRODUCT_STATE_RULE } from "./video-quality.js";
+
+/** V6 creative direction, also used inside the current nine-section format. */
+export const CREATIVE_FREEDOM = "You have creative freedom to direct this like a Vietnamese TikTok creator. Choose the framing, gestures and camera movement that feel spontaneous and personal. Keep one steady speaking pace for the whole video. Timestamps align pictures with speech, never the speaking speed. Choose the shots freely.";
+export const FREE_CAMERA = "Choose natural framing, movement and transitions to reveal what matters in each moment. A shot may span several lines. Keep a consistent location, light and product. Avoid repetitive zooms and idle shaking.";
+export const FREE_PRESENTER = "Follow the labels in VIDEO STORY. Let the presenter appear naturally for Dialogue. She may handle the product naturally when its size and shape allow, keeping the full item visible. Use Voiceover for a product-detail close-up.";
+export const FREE_HANDS = "Hands may enter to provide steady support as pictured. Keep the grip unchanged and details visible.";
+export const CREATIVE_BRIEF = [
+  "Give this product a specific everyday setting and a reason to look closer. Suggest what the audience should notice, leaving the execution to the video model.",
+  "Treat each timestamp as a spoken idea. Let the model decide when to change shots. Avoid shot counts, fixed camera paths, obligatory poses or a repeated presenter routine.",
+  "For a difficult interaction suggest a visible detail or the verified finished state. Keep the product physically supported and true to the selected references.",
+].join(" ");
 export const CREATIVE_SECTIONS = [
   "PRODUCT REFERENCE", "CREATIVE DIRECTION", "CHARACTER", "ENVIRONMENT",
   "VIDEO STORY", "CAMERA AND VISUAL STYLE", "AUDIO AND VOICE PERFORMANCE", "ESSENTIAL REQUIREMENTS",
@@ -39,7 +50,7 @@ const subjects = {
   general: {
     tone: "Make the product feel at home in an everyday Vietnamese routine. Give the viewer a reason to look closer at one distinctive detail.",
     details: "Preserve the outline, scale, materials, surface finish, markings, joints and relative placement of all visible parts.",
-    rule: "Keep one selected item or complete set, with the correct component count and physically credible support.",
+    rule: "Keep one selected item or complete set, with the correct component count and physically credible support. Never a second copy of the same item, never a spare detached handle, lid or cord, never extra tools invented to fill a set, and never invented contents.",
     gesture: "She can react to a detail, gesture toward the product or handle it naturally when its size and shape allow.",
     camera: "Try a sense of scale in the real setting, an unexpected angle on a visible feature or a shift of focus that reveals the finish.",
   },
@@ -67,15 +78,15 @@ export function renderCreative(pack, { character, identity, priceRule, delivery,
     ? `the ${sku && pack.skuSummary === sku ? `“${sku}”` : "selected"} Vietnamese Lunar New Year decoration set${year ? " for Tết " + year : ""}`
     : title;
   const story = pack.scenes.map(s => [
-    `${s.start}–${s.end} seconds — ${s.beat}`, s.visual,
+    `${s.start}–${s.end} seconds — ${s.beat || "Product moment"}`, s.visual,
     s.spoken === "dialogue" ? "Dialogue:" : "Voiceover:", `"${s.dialogue}"`,
   ].join("\n\n")).join("\n\n");
   const cues = pack.scenes.map((s, i) => `Line ${i + 1} — ${voiceCue(s.dialogue, i, pack.scenes.length - 1)}`);
   const blocks = [
     identity,
-    "You have creative freedom to direct this like a Vietnamese TikTok creator. Choose natural framing, gestures and rhythm while maintaining continuity. " + VISUAL_GUIDANCE,
-    [character, pack.usesPresenter && subject.gesture, pack.usesPresenter && "Let Min react naturally. She does not need to appear in every shot."].filter(Boolean).join("\n\n"),
-    pack.environment + "\n\nKeep the same setting and light direction. Choose authentic background details that support the story and keep the featured item distinct.",
+    CREATIVE_FREEDOM,
+    [character, pack.usesPresenter && FREE_PRESENTER].filter(Boolean).join("\n\n"),
+    [pack.environment || subject.room, "Keep the same setting and light direction. Choose authentic background details that support the story and keep the featured item distinct."].filter(Boolean).join("\n\n"),
     story,
     "Realistic modern smartphone footage with natural movement and depth. " + subject.camera + " Choose whichever techniques suit the moment. Cut with the narration and avoid repetitive zooms or a slideshow feel.",
     [
@@ -84,7 +95,7 @@ export function renderCreative(pack, { character, identity, priceRule, delivery,
       "Begin speaking immediately. Read each quoted line in VIDEO STORY exactly once in order, finishing clearly within 15 seconds. Never read stage directions.",
       delivery, ambient, "No background music. No additional dialogue. No exaggerated sound effects.",
     ].join("\n\n"),
-    [...pack.physicalRules.map(rule => "- " + rule), priceRule, "", "Everything else is open to creative interpretation. Make the final moment feel like a discovery worth sharing with a friend."].join("\n"),
+    [...PRODUCT_LOCK_RULES, PRODUCT_STATE_RULE, ...(pack.physicalRules || []).map(rule => "- " + rule), priceRule].join("\n"),
   ];
   return [
     `Create a complete 15-second vertical 9:16 Vietnamese TikTok Shop affiliate video featuring ${label || "the selected product"} in a single generation.`,

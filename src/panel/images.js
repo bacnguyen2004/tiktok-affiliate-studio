@@ -4,7 +4,7 @@
 
 import { $, esc, setBanner, showToast } from "./dom.js";
 import { state, sendBg, switchTab, notifyStateChange, onStateChange } from "./state.js";
-import { suggestSelectedImages } from "../core/image-filter.js";
+import { identityImagesForSku, preferSkuIdentityImages, suggestSelectedImages } from "../core/image-filter.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
 
 let editingCharPhotos = [];
@@ -61,8 +61,8 @@ function renderImageGrid() {
       const pos = cur.indexOf(url);
       if (pos !== -1) cur.splice(pos, 1);
       else {
-        if (cur.length >= 6) {
-          showToast("Tối đa 6 ảnh sản phẩm.", "warning");
+        if (cur.length >= 8) {
+          showToast("Tối đa 8 ảnh sản phẩm.", "warning");
           return;
         }
         cur.push(url);
@@ -72,10 +72,29 @@ function renderImageGrid() {
   });
 }
 
-async function saveSelection(urls) {
+export async function applySkuIdentityPhotos(skuIndex) {
+  const p = state.currentProject;
+  if (!p?.product || skuIndex === "" || skuIndex == null || skuIndex === "page") return;
+  p.selectedSkuIndex = skuIndex;
+  const next = identityImagesForSku(p.product, skuIndex);
+  const urls = next.length ? next : preferSkuIdentityImages(p.product, p.selectedImages || [], skuIndex);
+  const prev = p.selectedImages || [];
+  if (urls.length === prev.length && urls.every((url, i) => url === prev[i]) && String(p.selectedSkuIndex) === String(skuIndex)) {
+    return;
+  }
+  await saveSelection(urls, skuIndex);
+  showToast(
+    urls.length > 1
+      ? `Grok dùng ${urls.length} ảnh phân loại (poster combo + từng cây cùng màu). Không gallery.`
+      : "Grok dùng 1 ảnh phân loại đang chọn (ô Kích thước).",
+    "success",
+  );
+}
+
+async function saveSelection(urls, skuIndex) {
   const p = state.currentProject;
   if (!p?.productId) return;
-  const res = await sendBg({ type: "SET_SELECTED_IMAGES", productId: p.productId, urls });
+  const res = await sendBg({ type: "SET_SELECTED_IMAGES", productId: p.productId, urls, skuIndex });
   if (!res?.ok) {
     setBanner(res?.error || "Không lưu được danh sách ảnh.", "error");
     return;

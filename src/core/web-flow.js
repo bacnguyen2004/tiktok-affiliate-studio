@@ -1,6 +1,7 @@
 import { buildGptProjectPayload, buildGptWebPrompt, adaptWebRules, DEFAULT_GPT_WEB_SYSTEM } from "./gpt-web.js";
 import { readChatGptReply } from "../content/chatgpt-reply.js";
 import { hasCreativeSections } from "./creative-freedom.js";
+import { protectProductViews } from "./video-quality.js";
 import { normalizeWebDirection, promptSeconds, universalSections } from "./universal.js";
 
 const sections = [
@@ -84,17 +85,24 @@ export function validateWebReply(raw, duration) {
     if (/Studio-\d{10,22}-/i.test(text) || /^Create (?:a|one) complete /im.test(parts.slice(1).join("\n"))) {
       throw new Error("Kết quả lẫn dữ liệu sản phẩm hoặc nhiều prompt. Kiểm tra ChatGPT.");
     }
-    return normalizeWebDirection(text);
+    return normalizeWebDirection(protectProductViews(text));
   }
   const cut = text.search(/^Create (?:a|one) complete \d{1,2}[\s‑–-]+seconds?\s+vertical\s+9:16\b/im);
   if (cut > 0) text = text.slice(cut).trim();
   const lines = text.replace(/[*_#]/g, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const start = lines[0]?.match(/^Create (?:a|one) complete (\d{1,2})[\s‑–-]+seconds?\s+vertical\s+9:16\b/i);
-  if (start && Number(start[1]) !== Number(duration)) throw new Error("ChatGPT trả sai mẫu hoặc thời lượng video.");
+  const creative = start && hasCreativeSections(text);
+  if (start && Number(start[1]) !== Number(duration) && !(creative && Number(duration) === 30)) throw new Error("ChatGPT trả sai mẫu hoặc thời lượng video.");
   if (/Studio-\d{10,22}-/i.test(text) || lines.slice(1).some((line) => /^Create (?:a|one) complete /i.test(line))) {
     throw new Error("Kết quả lẫn dữ liệu sản phẩm, caption hoặc nhiều prompt. Kiểm tra ChatGPT.");
   }
-  if (start && hasCreativeSections(text)) return text;
+  if (creative) {
+    const story = text.split(/^[#* \t]*VIDEO STORY[*: \t]*\r?$/im)[1]?.split(/^[#* \t]*CAMERA AND VISUAL STYLE/im)[0] || "";
+    if (!coversReadTime(story, Number(start[1])) || !/\b(?:dialogue|voiceover)\s*:\s*["“][^"”\n]+["”]/i.test(story)) {
+      throw new Error("Kiểm tra lại mốc thời gian và lời thoại trong VIDEO STORY.");
+    }
+    return text;
+  }
   // GPT Projects may use 10 or 13 numbered sections. The caption followed by
   // final quality control marks the end; their exact section numbers can vary.
   const headings = lines.map((line, index) => {
@@ -158,7 +166,7 @@ export function validateWebReply(raw, duration) {
 function acceptMasterPrompt(raw, duration) {
   const text = String(raw || "").trim();
   if (text.length < 400) throw new Error("ChatGPT chưa trả lời đủ nội dung để gửi Grok.");
-  if (!/^[#* \t]*VIDEO OBJECTIVE[*: \t]*\r?$/im.test(text)) {
+  if (!/^[#* \t]*VIDEO OBJECTIVE[*: \t]*\r?$/im.test(text) && !hasCreativeSections(text)) {
     throw new Error("ChatGPT chưa trả Master Prompt V7. Kiểm tra hướng dẫn Project hoặc dùng ChatGPT thường.");
   }
   return validateWebReply(text, duration);

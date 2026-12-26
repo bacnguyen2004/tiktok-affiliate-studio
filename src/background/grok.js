@@ -10,7 +10,7 @@
 import { getProject, setProjectStatus, ProjectStatus } from "../core/project-manager.js";
 import { getCharacter, getDefaultCharacter } from "../storage/indexed-db.js";
 import { buildLocalDraft, loadMasterTemplate } from "../core/prompt-engine.js";
-import { resolveProductImageUrls } from "../core/image-filter.js";
+import { pickGrokProductUrls, resolveProductImageUrls } from "../core/image-filter.js";
 import { buildGrokChatText, grokAttachCharacter, grokChatUrl, videoChatKind, videoChatLabel, videoChatMatchPatterns, readStoredGrokTarget, GROK_TARGET_KEY, GROK_TARGET_LEGACY_KEYS } from "../core/grok-chat.js";
 import { ensureOnCameraCharacter, applyVideoQualityRules } from "../core/content-engine.js";
 import { narrationRisk, readTimelineSpeech } from "../core/sales-voice.js";
@@ -18,7 +18,6 @@ import { waitForGrokVideoReady, waitIfGrokBusy } from "../core/grok-wait.js";
 import { fillGrokComposer } from "../content/grok-fill.js";
 import { openCleanGrokTab } from "./tabs.js";
 import { packChatGptImages } from "./images.js";
-import { fitGrokDuration } from "../core/grok-timing.js";
 import { isSingleShotPrompt, isHandsOnlyCloseupPrompt } from "../core/split-scenes.js";
 import { SINGLE_SHOT_RULE } from "../core/video-quality.js";
 import { extractCharacterPhotos } from "../core/character-photos.js";
@@ -73,10 +72,25 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       ...(msg.sourceImageUrls || []),
       ...((msg.imageUrls || []).filter((url) => typeof url === "string" && /^https?:\/\//.test(url))),
     ].filter(Boolean);
-    const preferredHttps = explicitHttps.length ? explicitHttps : (project.selectedImages || []);
-    const sourceImageUrls = resolveProductImageUrls(project.product, preferredHttps, 6);
+    const preferredHttps = pickGrokProductUrls(
+      project,
+      explicitHttps,
+      msg.skuIndex !== "" && msg.skuIndex != null ? msg.skuIndex : project.selectedSkuIndex,
+    );
+    const hasSkuThumbs = (project.product?.skus || []).some((s) => s?.image);
+    const skuIdentity = hasSkuThumbs ? preferredHttps.slice(0, 4) : preferredHttps;
+    const picked = hasSkuThumbs
+      ? skuIdentity
+      : resolveProductImageUrls(project.product, skuIdentity, 8);
+    const sourceImageUrls = (hasSkuThumbs ? skuIdentity : picked).slice(0, hasSkuThumbs ? 4 : 8);
     if (!sourceImageUrls.length) {
-      return { ok: false, error: "Chọn ít nhất 1 ảnh đúng sản phẩm này (trong bộ sưu tập) trước khi đưa Grok." };
+      const hasSku = (project.product?.skus || []).some((s) => s?.image);
+      return {
+        ok: false,
+        error: hasSku
+          ? "Chọn phân loại (ô Kích thước) rồi Đưa Grok. Không gửi gallery."
+          : "Chọn ít nhất 1 ảnh đúng sản phẩm này (trong bộ sưu tập) trước khi đưa Grok.",
+      };
     }
 
     let packed;
@@ -90,6 +104,13 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       return {
         ok: false,
         error: `Chỉ tải được ${packed.count}/${sourceImageUrls.length} ảnh sản phẩm đã chọn. Đã chặn gửi để tránh thiếu ảnh.`,
+      };
+    }
+    if (hasSkuThumbs && (packed.count !== sourceImageUrls.length || packed.count > 4)) {
+      try { if (packed.storedInSession) await chrome.storage.session.remove(packed.key); } catch { /* ignore */ }
+      return {
+        ok: false,
+        error: `SKU đóng gói ${packed.count} ảnh, cần ${sourceImageUrls.length} thumb phân loại (tối đa 4). Reload extension tại chrome://extensions rồi Đưa Grok lại.`,
       };
     }
 
@@ -115,15 +136,7 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
     const compactDirector = msg.compactDirectorPrompt === true && !!override;
     if (!compactDirector) promptText = applyVideoQualityRules(promptText);
     if (!compactDirector && singleShot && !isSingleShotPrompt(promptText)) promptText = promptText.replace(/\s+$/, "") + "\n" + SINGLE_SHOT_RULE;
-    // v3.1.5: a 30s-preset prompt shrunk to 16–29s is stretched back to 30s when Grok needs >= 25s to read it.
-    {
-      const preset = singleShot || Number(pack?.requestedDuration ?? msg.duration ?? 30) === 15 ? 15 : 30;
-      const fitted = compactDirector ? promptText : fitGrokDuration(promptText, { preset });
-      if (fitted !== promptText) {
-        log(`[grok] duration fit for ${project.productId}: stretched to 30s for Grok speaking pace`);
-        promptText = fitted;
-      }
-    }
+    // v3.8.2: send the duration written in the Master Prompt. A 20s script stays 20s.
     const attachCharacter = !skipCharacterPhotos && (characterDataUrls.length > 0 || grokAttachCharacter({
       format: characterDataUrls.length ? "hybrid" : chatPack.format,
       usesPresenter: chatPack.usesPresenter,
@@ -202,6 +215,7 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       });
     }
 
+    const studioVer = chrome.runtime.getManifest?.().version || "";
     const productGot = fill.productFiles || 0;
     const characterGot = fill.characterFiles || 0;
     const hadCharacter = fromPanel.length > 0 || storedCharacterUrls.length > 0;
@@ -210,9 +224,12 @@ export function createGrokHandlers({ log, checkWebEnabled, checkWebProject }) {
       : hadCharacter && !attachCharacter
         ? `${productGot} ảnh sản phẩm. Không gửi ảnh nhân vật vì video không có mặt người`
         : `${productGot} ảnh sản phẩm. Chưa có ảnh nhân vật đã lưu`;
+    const packedNote = hasSkuThumbs
+      ? `đóng gói ${sourceImageUrls.length} thumb SKU`
+      : `đóng gói ${sourceImageUrls.length} ảnh SP`;
     log(`[grok] fill ${project.productId} filled=${fill.filled} product=${productGot}/${sourceImageUrls.length} char=${characterGot}/${grokCharacterUrls.length} ui=${fill.attached || 0}/${fill.wanted || 0} sent=${fill.sent}${fill.error ? ` error=${fill.error}` : ""}`);
     let message = `Mở ${siteLabel === "Muse" ? "muse.ai" : "grok.com"} và đăng nhập, rồi bấm lại.`;
-    if (fill.sent) message = `Đã gửi vào chat ${siteLabel}: ${imageNote}.`;
+    if (fill.sent) message = `Đã gửi vào chat ${siteLabel}: ${imageNote} (${packedNote}, v${studioVer}).`;
     else if (fill.error) message = fill.error;
     else if (fill.filled && !fill.allFilesReady) {
       message = `Đã điền prompt nhưng chưa xác nhận đủ ảnh (SP: ${productGot}/${sourceImageUrls.length}, NV: ${characterGot}/${grokCharacterUrls.length}; UI: ${fill.attached || 0}/${fill.wanted || sourceImageUrls.length + grokCharacterUrls.length}). Đã chặn tự gửi — kiểm tra ảnh trên ${siteLabel} rồi gửi.`;

@@ -43,7 +43,7 @@ const bg = read("src/background.js");
 ok(/if \(!characterSource && !project\.characterDisabled && !faceless\) \{\s*characterSource = await projectCharacter\(project\);/.test(bg),
   "generationContext falls back to projectCharacter");
 const promptPanel = read("src/panel/prompt.js");
-ok((promptPanel.match(/character: promptCharacterPayload\(\)/g) || []).length === 2, "panel sends character for GENERATE_PACK and PREPARE_GPT_WEB");
+ok((promptPanel.match(/character: (?:person|characterPayload\(\))/g) || []).length >= 2, "panel sends character for GENERATE_PACK and PREPARE_GPT_WEB");
 
 const v3Character = { id: "min", name: "Min", images: [A], isDefault: true };
 ok(extractCharacterPhotos(v3Character).length === 1, "v3 character with images yields photos for Grok attachment");
@@ -69,7 +69,8 @@ assert.equal(withChar.format, "hybrid");
 assert.equal(withChar.usesPresenter, true);
 ok(!withCharPrompt.includes("No person and no hands"), "assigned character -> no 'No person and no hands'");
 ok(withCharPrompt.includes("Keep the same face"), "assigned character -> presenter identity");
-ok(withCharPrompt.includes(PRESENTER_PRESENCE_RULE), "presenter presence rule");
+ok(withCharPrompt.includes("Do not copy the clothing from the character photo"), "assigned character -> outfit not copied from photo");
+ok(!withCharPrompt.includes(PRESENTER_PRESENCE_RULE) && withCharPrompt.includes("appear naturally"), "presenter timing follows the story");
 ok(withChar.scenes.some((s) => s.spoken === "dialogue"), "presenter speaks on camera");
 
 const legacyChar = assembleLocalPack(narration(), { product, character: { name: "Min", referenceImages: [A] }, settings: { format: "hybrid" } });
@@ -83,14 +84,14 @@ ok(!noCharPrompt.includes(PRESENTER_PRESENCE_RULE) && !noCharPrompt.includes(HAN
 ok(!/\bfalse\b/.test(noCharPrompt), "no literal false");
 
 const hands = assembleLocalPack(narration(), { product, character: null, settings: { format: "hands" } });
-ok(renderMasterPrompt(hands).includes(HANDS_PRESENCE_RULE), "hands format gets hands presence rule");
+ok(renderMasterPrompt(hands).includes("Hands may enter") && !renderMasterPrompt(hands).includes(HANDS_PRESENCE_RULE), "hands are optional within the hands-only format");
 
 const draft = buildLocalDraft({ product, character: v3Character, config: { duration: 30, format: "auto" }, template: {} });
 ok(draft.format === "hybrid", "local draft with v3 character is hybrid");
 
 // 4. Quality rules in generated V7 prompts.
 for (const p of [withCharPrompt, noCharPrompt]) {
-  ok(p.includes(MULTI_SHOT_RULE), "multi-shot rule");
+  ok(p.includes("Choose the shots freely.") && !p.includes(MULTI_SHOT_RULE), "creative shot choice");
   ok(p.includes(PHYSICS_NO_SELF_MOVE_RULE), "physics rule");
   ok(p.includes(NO_TEXT_MORPH_RULE), "no text morph rule");
   ok(!/Use a single view/.test(p), "no ambiguous 'single view'");
@@ -115,7 +116,7 @@ const repaired = ensureOnCameraCharacter(noCharPrompt);
 assert.equal(universalSections(repaired)?.length, 9, "repaired prompt keeps 9 headings");
 assert.deepEqual(readTimelineSpeech(repaired), lines, "repair keeps speech");
 ok(/^Dialogue:/m.test(repaired), "opening/closing become Dialogue");
-ok(repaired.includes("The presenter speaks beside the product."), "presenter placed beside product");
+ok(repaired.includes("The presenter holds and presents the product."), "presenter holds and presents the product");
 checks += 2;
 assert.equal(ensureOnCameraCharacter(withCharPrompt), withCharPrompt, "presenter prompt untouched");
 checks += 1;
@@ -140,25 +141,26 @@ import {
   ok(/clean instant cuts only/.test(MULTI_SHOT_RULE) && /NEVER use crossfades, dissolves, fades, ghost overlays, or double-exposure transitions/.test(MULTI_SHOT_RULE), "instant cuts, no crossfade/ghosting");
   ok(/exact same room, lighting, presenter face and outfit, and exact product model/.test(MULTI_SHOT_RULE), "locked room/presenter/product");
   for (const p of [withCharPrompt, noCharPrompt, renderMasterPrompt(hands)]) {
-    for (const rule of [MULTI_SHOT_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(p.includes(rule), "v3.1.4 rule in generated prompt");
+    for (const rule of [MULTI_SHOT_RULE, CONTINUOUS_MOTION_RULE, SILENT_PRESENTER_RULE]) ok(!p.includes(rule), "creative prompts omit compulsory choreography");
+    ok(p.includes(NO_MICRO_DETAIL_RULE) && (p === noCharPrompt || p.includes(RELAXED_HANDS_RULE)), "preserve physical stability");
     ok(!p.includes(LEGACY_MULTI_SHOT_RULE_V313) && !/Hard cut/.test(p), "no legacy 4–7 wording / no Hard cut");
     assert.equal(universalSections(p)?.length, 9);
     assert.deepEqual(readTimelineSpeech(p), lines);
     checks += 2;
   }
-  ok(withCharPrompt.includes(SILENT_PRESENTER_RULE), "presenter prompt has anti-lip-sync-glitch guidance");
+  ok(withCharPrompt.includes("lip sync only when her mouth is visible"), "lip sync only for visible speech");
   ok(/presenter/.test(withCharPrompt) && /Dialogue/.test(withCharPrompt), "presenter/Dialogue kept");
   ok(/NEVER point with an extended index finger/.test(RELAXED_HANDS_RULE), "no pointing finger");
   ok(/tiny measurement scales, water-level numbers, or loose dangling power cords/.test(NO_MICRO_DETAIL_RULE), "no micro-numbers/cords");
   ok(/never freeze/.test(CONTINUOUS_MOTION_RULE), "continuous motion to final frame");
 
   const q = applyVideoQualityRules(withCharPrompt);
-  for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(q.includes(rule), "applyVideoQualityRules keeps rule");
+  assert.equal(q, withCharPrompt, "send preserves the creative prompt verbatim");
   assert.equal(applyVideoQualityRules(q), q, "idempotent");
   checks += 1;
 
   // Old v3.1.3 prompt saved with the 4–7 shot rule gets upgraded in place.
-  const legacy = withCharPrompt.replace(MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313)
+  const legacy = renderMasterPrompt({ ...withChar, creativeFreedom: false }).replace(MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313)
     .replace(RELAXED_HANDS_RULE + "\n", "").replace(NO_MICRO_DETAIL_RULE + "\n", "").replace(CONTINUOUS_MOTION_RULE + "\n", "")
     .replace(SILENT_PRESENTER_RULE + "\n", "");
   const upgraded = applyVideoQualityRules(legacy);
@@ -172,7 +174,8 @@ import {
   for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(web2.includes(rule), "web draft gets v3.1.4 rule");
 
   const draft2 = buildLocalDraft({ product, character: v3Character, config: { duration: 30, format: "auto" }, template: {} });
-  for (const rule of [MULTI_SHOT_RULE, SILENT_PRESENTER_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE]) ok(draft2.masterPrompt.includes(rule), "local draft gets v3.1.4 rule");
+  ok(draft2.masterPrompt.includes("Choose the shots freely.") && !draft2.masterPrompt.includes(MULTI_SHOT_RULE), "local draft gives Grok creative freedom");
+  for (const rule of [RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE]) ok(draft2.masterPrompt.includes(rule), "local draft preserves stability");
 
   const html = read("src/sidepanel.html");
   ok(!/<option value="15">/.test(html) && !/id="select-duration"/.test(html), "v3.7.0: duration selector removed (GPT Director picks duration)");
@@ -221,14 +224,14 @@ import { grokPaceGuide, writerInstructions } from "../src/core/sales-voice.js";
   const shortPrompt = "VIDEO OBJECTIVE\n\nCreate a complete 19-second vertical 9:16 Vietnamese TikTok Shop affiliate video.\n\nVIDEO STORY\n\n0–19 seconds — Opening\n\nVoiceover:\n\n" + Q("Ấm này nhỏ gọn, để góc bếp rất tiện nha.");
   assert.equal(fitGrokDuration(shortPrompt, { preset: 30 }), shortPrompt, "short script not stretched");
   checks += 1;
-  ok(read("src/background/grok.js").includes("fitGrokDuration(promptText, { preset })"), "Grok send applies duration fit");
+  ok(!read("src/background/grok.js").includes("fitGrokDuration"), "Grok send keeps the duration written in the prompt");
 
   for (const d of [15, 30]) {
     const guide = writerInstructions(d);
     ok(guide.includes(grokPaceGuide(d)), "writer instructions include Grok pace guide");
     ok(/Không đọc mã model chữ-số/.test(guide), "avoid reading model codes");
   }
-  ok(/90–105 tiếng/.test(grokPaceGuide(30)) && /45–52 tiếng/.test(grokPaceGuide(15)), "Grok-safe length targets");
+  ok(/90–105 tiếng/.test(grokPaceGuide(30)) && /58–65 tiếng/.test(grokPaceGuide(15)), "Grok-safe length targets");
 }
 
 console.log("Character photos, presenter prompts, Grok repair and video-quality rules OK:", checks, "checks");

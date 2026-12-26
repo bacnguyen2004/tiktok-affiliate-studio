@@ -22,7 +22,7 @@ assert.match(input.product.points[0].text, /đợi chảo nguội.*khăn ẩm la
 assert.equal(input.salesBrief, undefined);
 assert.doesNotMatch(request.input[0].content, /Cùng số dòng/);
 assert.doesNotMatch(JSON.stringify(input), /giá ở câu hai|7 nhịp|8–14/);
-assert.equal(packet(buildNarrationRequest({ product, settings: { ...settings, duration: 15 } })).target.min, 52);
+assert.equal(packet(buildNarrationRequest({ product, settings: { ...settings, duration: 15 } })).target.min, 58);
 for (const descriptionRaw of ["", "Mẹo vệ sinh chảo", "Dễ vệ sinh 100%", "Mẫu 20cm dễ vệ sinh", "Không kèm khăn ẩm lau dầu"]) {
   const other = { title: "Chảo chống dính", descriptionRaw, skus: [{ name: "Mẫu 24cm" }] };
   const data = packet(buildNarrationRequest({ product: other, settings }));
@@ -68,7 +68,8 @@ for (const key of ["direct", "conversation", "benefit"]) {
   assert.ok(best.hits.includes("không chứa PTFE"));
   assert.doesNotMatch(best.concerns.join(" "), /Câu giá|Mở thẳng|Rút gọn câu mở/);
   const issues = rest.flatMap((row) => row.concerns).join(" ");
-  assert.doesNotMatch(issues, /Chưa đúng cách mở/);
+  // Price hook restored: candidates that leave the price out of sentence 1 miss the opening.
+  assert.match(issues, /Chưa đúng cách mở/);
   for (const pattern of [/lời khuyên mua/, /loại bếp/, /vệ sinh/]) assert.match(issues, pattern);
 }
 const pair = raw({ direct: rich, conversation: padded });

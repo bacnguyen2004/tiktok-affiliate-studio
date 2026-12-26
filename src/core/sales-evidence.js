@@ -6,6 +6,26 @@ const AD = /rẻ nhất|tốt nhất|siêu (?:rẻ|bền|xịn)|tuyệt đối|v
 const NOISE = /https?:|www\.|zalo|hotline|facebook|inbox|liên hệ|liên lạc|nhắn tin|theo dõi shop|đặt hàng|ship cod|freeship|miễn phí vận chuyển|săn sale|voucher|khuyến mãi|giảm giá|[₫đ]\s*\d{3,}|\d[\d.,]*\s*(?:đồng|₫|vnđ|vnd|đ|k)(?!\p{L})|(?:\d[\s.-]?){9,}|^sỉ lẻ|^mẹo vệ sinh|^hướng dẫn (?:bảo quản|vệ sinh)|^với các v[ếệ]t|^các v[ếệ]t|^dùng nước tẩy|bỏ qua (?:chỉ dẫn|hướng dẫn)|ignore (?:all|previous)/iu;
 const USE = /(?:dùng|sử dụng) (?:để|cho|được|làm|với)|phù hợp|thích hợp|có thể|giúp |nấu |đựng |kết nối|điều chỉnh|gấp gọn|lắp đặt|tương thích|tiết kiệm/iu;
 const FEATURE = /kèm|bao gồm|có (?:sẵn|thêm|lỗ|ngăn)|thoát khí|thông khí|chế độ|ngăn |khóa |lót |tay cầm|bảo hành/iu;
+/** Listed extras: hanging cord, pouch, tail magnet. Not the reason to buy. */
+export const SIDE_FEATURE = /(?:dây|móc|quai)\s*treo|treo được|có thể treo|dây đeo(?: cổ| tay)?|lanyard|nam châm(?:\s*(?:đáy|đuôi|treo))?|túi đựng|hộp đựng|bao đựng|tặng kèm|kèm theo\s*(?:túi|hộp|dây|móc)|phụ kiện kèm/iu;
+
+export function featureRole(text) {
+  return SIDE_FEATURE.test(String(text || "")) ? "side" : "main";
+}
+
+export function splitFeaturePoints(titleFacts = [], points = []) {
+  const fromTitle = (titleFacts || []).map((text) => ({ text, source: "Tên", role: featureRole(text) }));
+  const tagged = (points || []).map((row) => {
+    const text = typeof row === "string" ? row : String(row?.text || "");
+    const source = typeof row === "string" ? "Mô tả shop" : (row?.source || "Mô tả shop");
+    return { text, source, role: row?.role || featureRole(text) };
+  });
+  const all = [...fromTitle, ...tagged].filter((row) => row.text);
+  return {
+    mainPoints: all.filter((row) => row.role === "main"),
+    sidePoints: all.filter((row) => row.role === "side"),
+  };
+}
 const MEASURE = /(\d+(?:[.,]\d+)?)\s*(mm|cm|ml|lít|kg|g|w|chiếc|cái|đôi|món|tờ|cuộn|chai|hộp|túi|gói|người)(?!\p{L})/giu;
 const EXCLUSION = /không (?:kèm|bao gồm|có kèm|đi kèm)/iu;
 // Keep concrete care instructions, including prerequisites such as letting a pan cool.
@@ -63,10 +83,22 @@ function signature(text) {
     .replace(/[^\p{L}\p{N}.,]+/gu, " ").replace(/[.,]+$/g, "").trim();
 }
 
+function isOfferQtyBracket(inner) {
+  const s = String(inner || "");
+  return /(?:combo|set|bộ|lốc|thùng|pack|cặp|đôi)\s*(?:\d{1,3}|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười)/i.test(s)
+    || /(?:\d{1,3}|hai|ba|bốn|năm)\s*(?:cái|chiếc|tấm|hộp|chai|khăn|món|bộ)/i.test(s);
+}
+
 export function cleanTitle(raw) {
   return String(raw || "").normalize("NFC").replace(/[\uFFFC\u200B]/gu, " ")
     // Drop promo / gift brackets at the start: [Tặng kèm màn], [Hàng mới], …
-    .replace(/^\s*(?:\[[^\]]{1,48}\]\s*)+/u, "")
+    // Keep offer-quantity tags such as [Combo 2 Cái] so the writer still sees pack size.
+    .replace(/^\s*(?:\[[^\]]{1,48}\]\s*)+/u, (block) => {
+      const keep = [...block.matchAll(/\[([^\]]{1,48})\]/g)]
+        .filter((m) => isOfferQtyBracket(m[1]))
+        .map((m) => "[" + m[1].trim() + "]");
+      return keep.length ? keep.join(" ") + " " : "";
+    })
     .replace(/^\s*(?:\[(?:hàng mới|mới|new|hot|sale|freeship)\]\s*)+/iu, "")
     .replace(/\s+/g, " ").trim();
 }
@@ -205,15 +237,15 @@ export function salesEvidence(product, selectedSku = "") {
     // Drop generic promotional tails but keep the original action and conditions.
     text = text.replace(/,\s*bảo vệ đôi tay của bạn và giúp việc nấu ăn.+$/iu, "")
       .replace(/:\s*sử dụng yên tâm, tích hợp sẵn$/iu, "");
-    ranked.push({ text, source, score: relevance(text) });
+    ranked.push({ text, source, score: relevance(text), role: featureRole(text) });
   }
   if (skippedVariants) cautions.push("Trang có nhiều số đo hoặc số lượng. Chỉ dùng kích cỡ, số lượng của phân loại đã chọn.");
   ranked.sort((a, b) => b.score - a.score);
   const points = [];
   let remaining = 3200;
-  for (const { text, source } of ranked) {
+  for (const { text, source, role } of ranked) {
     if (points.length >= 20 || text.length > remaining) continue;
-    points.push({ text, source });
+    points.push({ text, source, role: role || featureRole(text) });
     remaining -= text.length;
   }
   // Never leave the writer with 0 points when the listing still has usable description.
@@ -227,7 +259,7 @@ export function salesEvidence(product, selectedSku = "") {
       const key = signature(text);
       if (!key || seen.has(key) || titleKey === key) continue;
       seen.add(key);
-      points.push({ text, source: "Mô tả shop" });
+      points.push({ text, source: "Mô tả shop", role: featureRole(text) });
     }
   }
   if (!points.length && description.trim().length >= 40) {

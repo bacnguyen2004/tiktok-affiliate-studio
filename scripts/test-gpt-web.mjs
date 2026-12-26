@@ -116,7 +116,7 @@ assert.match(card, /4\.8 \(2\.0K\)/);
 assert.match(card, /Ảnh đính kèm làm chuẩn/);
 assert.doesNotMatch(card, /Ảnh: 59|Đã chọn: 8|bìa 10/);
 assert.match(card, /#copcop/);
-assert.match(tuneSystemPrompt("15 seconds: approximately 55–70 Vietnamese syllables."), /52–60/);
+assert.match(tuneSystemPrompt("15 seconds: approximately 55–70 Vietnamese syllables."), /58–66/);
 
 const replaced = buildGptWebPrompt({
   systemPrompt: "Luật riêng.",

@@ -1,9 +1,10 @@
 /** Offline V7 draft. Imported prompts and user-authored sections stay intact. */
 import { buildAffiliateBrief } from "./product-parser.js";
-import { formatUniversal, IDENTITY, MOTION_GUIDE, PRODUCT_VISIBILITY, REALISM } from "./universal.js";
-import { STABLE_SHOT } from "./shot-motion.js";
+import { formatUniversal, MOTION_GUIDE, PRODUCT_VISIBILITY, REALISM } from "./universal.js";
+import { PRODUCT_LOCK_RULES, PRODUCT_STATE_RULE } from "./video-quality.js";
 import { extractCharacterPhotos } from "./character-photos.js";
-import { MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE, SILENT_PRESENTER_RULE } from "./video-quality.js";
+import { PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE } from "./video-quality.js";
+import { CREATIVE_FREEDOM, FREE_CAMERA, FREE_PRESENTER, FREE_HANDS } from "./creative-freedom.js";
 
 export async function loadMasterTemplate() {
   try {
@@ -42,20 +43,20 @@ export function buildLocalDraft({ product, character, config = {}, importedVideo
   const brief = buildAffiliateBrief(p);
   const face = !["hands", "pov", "product"].includes(config.format) && extractCharacterPhotos(character).length > 0;
   const role = face ? [character.characterLock || character.lock || template?.characterLock,
-    "Keep the uploaded presenter's identity. Choose natural expressions and gestures for the story.",
+    "Keep the uploaded presenter's identity.", FREE_PRESENTER,
     config.outfit || "Choose clothing suited to the activity."].filter(Boolean).join("\n")
-    : config.format === "product" ? "No person and no hands. Voice-over only." : "Hands-only UGC. No face. Voice-over only.";
+    : config.format === "product" ? "No person and no hands. Voice-over only." : "Hands-only UGC. No face. Voice-over only. " + FREE_HANDS;
   const timeline = sections.videoTimeline || defaultTimelineSkeleton(duration, p.title || "sản phẩm này", brief);
   const masterPrompt = formatUniversal([
     `Create a complete ${duration}-second vertical 9:16 Vietnamese TikTok Shop affiliate video in one generation.`,
-    [p.title, config.skuName && "Selected SKU: " + config.skuName, sections.productIdentity, IDENTITY].filter(Boolean).join("\n"),
-    "Infer the audience and useful everyday context from this specific product and the spoken lines. Design an original creator story around the strongest visible benefit.",
+    [p.title, config.skuName && "Selected SKU: " + config.skuName, sections.productIdentity, ...PRODUCT_LOCK_RULES].filter(Boolean).join("\n"),
+    CREATIVE_FREEDOM,
     role,
     config.environment || template?.environment || "Choose a credible location, time, light and props for that story. Keep them consistent.",
     timeline,
-    sections.cameraAndEditing || "Choose movement and editing suited to the item, its scale and the rhythm of the story.",
+    sections.cameraAndEditing || FREE_CAMERA,
     sections.audio || `Use a young Vietnamese female voice (${voice === "south" ? "Southern Vietnamese accent" : voice}). Shape emphasis, pitch and pace around each sentence. Speak each line exactly once. Use natural location sound and no music.`,
-    [PRODUCT_VISIBILITY, MOTION_GUIDE, MULTI_SHOT_RULE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, CONTINUOUS_MOTION_RULE, !"hands pov product".split(" ").includes(config.format) && extractCharacterPhotos(character).length > 0 && SILENT_PRESENTER_RULE, REALISM, STABLE_SHOT, sections.physicalRealism, sections.contentCompliance, "No fake experience, subtitles, price overlays, promotional graphics or watermarks."].filter(Boolean).join("\n"),
+    [PRODUCT_VISIBILITY, MOTION_GUIDE, PHYSICS_NO_SELF_MOVE_RULE, NO_TEXT_MORPH_RULE, config.format !== "product" && RELAXED_HANDS_RULE, NO_MICRO_DETAIL_RULE, REALISM, PRODUCT_STATE_RULE, sections.physicalRealism, sections.contentCompliance, "No fake experience, subtitles, price overlays, promotional graphics or watermarks."].filter(Boolean).join("\n"),
   ]);
 
   const captionBits = [brief.angle || p.title || "", ...brief.hashtags.slice(0, 8)];

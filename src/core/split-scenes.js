@@ -1,13 +1,15 @@
 /** v3.2.0: split a V7 30s Master Prompt into two standalone 15-second single-shot Grok prompts (Cảnh 1 + Cảnh 2). */
 
 import { spokenSyllables, grokSpeechSeconds, GROK_END_BUFFER_SECONDS } from "./grok-timing.js";
-import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE, PRESENTER_PRESENCE_RULE, SILENT_PRESENTER_RULE } from "./video-quality.js";
+import { MULTI_SHOT_RULE, LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE, PRESENTER_PRESENCE_RULE, SILENT_PRESENTER_RULE, CONTINUOUS_MOTION_RULE } from "./video-quality.js";
+import { CREATIVE_FREEDOM, FREE_CAMERA } from "./creative-freedom.js";
+import { protectProductViews } from "./video-quality.js";
 
 export { SINGLE_SHOT_RULE };
 export const PART2_CONTINUITY_NOTE =
-  "Part 2 of 2 — keep the EXACT same room, tabletop, lighting, presenter face/outfit, and exact product model as Part 1.";
+  "Part 2 of 2 — a new 15-second UGC take. Keep the exact product from the attached photos (shape, color, parts, count). Scene and room may change. If the presenter is on camera, she holds and presents a handheld item; do not leave it standing idle or hanging. No extra copy and no different SKU.";
 export const PART1_CONTINUITY_NOTE =
-  "Part 1 of 2 — this is the first half of a 30-second story; Part 2 will continue in the same room with the same presenter and product.";
+  "Part 1 of 2 — establish the selected product in its verified configuration for both parts.";
 export const SPLIT_PART_SECONDS = 15;
 export const PART_SOFT_LIMIT = 55;
 
@@ -170,7 +172,17 @@ function renderPartBeats(beats) {
   return out.join("\n").replace(/\s+$/, "");
 }
 
+function singleShotDirection(text) {
+  const continuous = "You have creative freedom within one natural, continuous take. Let the spoken ideas guide the rhythm.";
+  if (text.includes(CREATIVE_FREEDOM) && !text.includes(CONTINUOUS_MOTION_RULE)) {
+    text = text.trimEnd() + "\n" + CONTINUOUS_MOTION_RULE;
+  }
+  return text.replaceAll(CREATIVE_FREEDOM, continuous)
+    .replaceAll(FREE_CAMERA, "Choose natural framing within this take. Keep a consistent location, light and product. Avoid repetitive zooms and idle shaking.");
+}
+
 function stripMultiShot(text) {
+  text = singleShotDirection(text);
   let out = text.replaceAll(MULTI_SHOT_RULE, SINGLE_SHOT_RULE).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, SINGLE_SHOT_RULE);
   // Any other multi-shot / cut wording (ChatGPT Web drafts, older prompts).
   out = out.split("\n").map((line) => {
@@ -217,10 +229,18 @@ function buildPart(sections, beats, preamble, part) {
   if (story) {
     const pre = preamble.join("\n").replace(/^\n+|\n+$/g, "");
     story.lines = ["", ...(pre ? [pre, ""] : []), ...renderPartBeats(beats).split("\n"), ""];
+    if (part === 2) {
+      const ch = copy.find((s) => s.heading === "CHARACTER");
+      const chText = ch ? ch.lines.join("\n") : "";
+      const presenter = ch && !/no person and no hands/i.test(chText) && !/Hands-only/i.test(chText);
+      if (presenter) {
+        story.lines = story.lines.map((l) =>
+          /^\s*(?:Vietnamese )?Voiceover\s*:/i.test(l) ? l.replace(/Voiceover/i, "Dialogue") : l
+        );
+      }
+    }
   }
-  let text = stripMultiShot(joinSections(copy));
-  // Keep the whole part at 15s even if other sections mention 30 seconds for the video length.
-  return text;
+  return protectProductViews(stripMultiShot(joinSections(copy)));
 }
 
 /**
@@ -271,7 +291,7 @@ export function splitPromptIntoTwoScenes(promptText) {
 }
 
 // ---------------------------------------------------------------------------
-// v3.3.0: 3 cảnh × 10s (Hook · Cận SP chỉ tay · CTA)
+// v3.3.0: 3 cảnh × 10s (Hook · Toàn SP chỉ tay · CTA)
 // ---------------------------------------------------------------------------
 
 export const SPLIT3_PART_SECONDS = 10;
@@ -280,12 +300,12 @@ export const SPLIT3_TARGET_MAX = 36;
 export const SPLIT3_WARN_SYLLABLES = 38;
 
 export const SINGLE_SHOT_10_RULES = [
-  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 1 of 3 — Hook & Introduction). ONE fixed medium shot only: the presenter beside the product resting steadily on the counter/table. NO cutaways, NO disembodied hands, NO close-up insert transitions, NO ghost crossfades, NO scene cuts, NO lifting the product base or power cord.",
-  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3 — Product Close-up & Real-Use Demo). ONE tight close-up product shot only, in the EXACT same kitchen/table environment and lighting as Part 1. NO presenter face or head on camera. NO cutaways, NO insert transitions, NO ghost crossfades, NO scene cuts. The product stays firmly seated on the counter: NEVER lift the electric base or dangle a power cord; NEVER invent extra windows, measurement markings, or garbled stickers not in the reference photo.",
-  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 3 of 3 — Closing Benefit & CTA). ONE fixed medium shot only: the presenter beside the product with a relaxed natural posture. NEVER point an extended index finger directly at the product or camera, NEVER lift the base or power cord, NO cutaways, NO ghost crossfades, NO scene cuts. Keep natural subtle motion all the way to the final frame (no freeze at 0:09–0:10).",
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 1 of 3 — Hook & Introduction). ONE fixed medium shot. If visible, keep the presenter beside the product resting steadily in its reference position. NO cutaways, NO disembodied hands, NO close-up insert transitions, NO ghost crossfades, NO scene cuts.",
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 2 of 3 — Product View). ONE steady view of the complete product in its reference position. NO presenter face or head on camera. NO cutaways, NO insert transitions, NO ghost crossfades, NO scene cuts. NEVER invent extra windows, measurement markings, or garbled stickers.",
+  "SINGLE CONTINUOUS 10-SECOND SHOT (Part 3 of 3 — Closing Benefit & CTA). ONE fixed medium shot of the complete item. NEVER point an extended index finger directly at the product or camera. NO cutaways, NO ghost crossfades, NO scene cuts. Keep subtle ambient motion to the final frame (no freeze at 0:09–0:10).",
 ];
 export const PART3_CONTINUITY_NOTE =
-  "Part 3 of 3 — keep the EXACT same presenter, face, hair, clothing, room, lighting, and exact same product appearance as Part 1 (no extra stickers, windows, or altered parts).";
+  "Part 3 of 3 — preserve the exact product appearance and arrangement from Part 1.";
 export const PART1_OF3_NOTE =
   "Part 1 of 3 — the opening hook of a 30-second story told in three 10-second single shots.";
 export const HANDS_ONLY_CHARACTER_10 =
@@ -411,6 +431,7 @@ function bestThreeWay(units) {
 }
 
 function stripMultiShot10(text, part, sec = SPLIT3_PART_SECONDS) {
+  text = singleShotDirection(text);
   const rule = singleShotRuleFor(part, sec);
   let out = text.replaceAll(MULTI_SHOT_RULE, rule).replaceAll(LEGACY_MULTI_SHOT_RULE_V313, rule).replaceAll(SINGLE_SHOT_RULE, rule);
   out = out.split("\n").map((line) => {
@@ -454,7 +475,7 @@ function buildTenSecondPart(sections, beats, preamble, part, sec = SPLIT3_PART_S
     body = body.replace(/\s+$/, "") + "\nDURATION: " + sec + " seconds\n"
       + (part === 3 ? PART3_CONTINUITY_NOTE : part === 1
         ? (sec === 10 ? PART1_OF3_NOTE : "Part 1 of 3 — the opening hook of a sales story told in three single shots.")
-        : "Part 2 of 3 — product close-up in the EXACT same room, tabletop and lighting as Part 1, with the exact same product appearance.") + "\n";
+        : "Part 2 of 3 — show the entire product as pictured, with all parts unchanged.") + "\n";
     obj.lines = body.split("\n");
   }
   const story = copy.find((s) => s.heading === "VIDEO STORY");
@@ -468,27 +489,20 @@ function buildTenSecondPart(sections, beats, preamble, part, sec = SPLIT3_PART_S
         .filter((l) => !(/presenter/i.test(l) && !/^\s*"/.test(l)))
         .join("\n")
         .replace(/\n{3,}/g, "\n\n");
-      beatsText = beatsText.replace(/^(\s*[\d.,]+–[\d.,]+ seconds[^\n]*\n)/gm, "$1Close-up of the product resting on the counter; natural hands may demonstrate it.\n");
-    }
-    if (part === 1 || part === 3) {
-      beatsText = beatsText.replace(/^(\s*[\d.,]+–[\d.,]+ seconds[^\n]*\n)/gm,
-        "$1Fixed medium shot: the presenter beside the product resting steadily on the counter.\n");
     }
     story.lines = ["", ...(pre ? [pre, ""] : []), ...beatsText.split("\n"), ""];
   }
   if (part === 2) {
     const ch = copy.find((s) => s.heading === "CHARACTER");
-    if (ch) ch.lines = ["", HANDS_ONLY_CHARACTER_10, ""];
-    else {
+    if (ch && !ch.lines.some(line => /no person and no hands/i.test(line))) ch.lines = ["", HANDS_ONLY_CHARACTER_10, ""];
+    else if (!ch) {
       const at = copy.findIndex((s) => s.heading === "ENVIRONMENT");
       copy.splice(at >= 0 ? at : copy.length, 0, { heading: "CHARACTER", lines: ["", HANDS_ONLY_CHARACTER_10, ""] });
     }
   }
   const cam = copy.find((s) => s.heading === "CAMERA AND VISUAL STYLE");
   if (cam) {
-    const shot = part === 2
-      ? "Tight close-up product shot from one steady camera angle for the whole " + sec + " seconds. Only natural hands may enter to demonstrate the product; keep the product seated on the counter."
-      : "Fixed medium shot from one steady camera angle for the whole " + sec + " seconds: the presenter beside the product. Keep the setting and the product consistent.";
+    const shot = "One steady medium view for " + sec + " seconds. Keep the whole product in view from a verified angle, with all attachment points unchanged.";
     cam.lines = ["", shot, ""];
   }
   let text = stripMultiShot10(joinSections(copy), part, sec);
@@ -499,7 +513,7 @@ function buildTenSecondPart(sections, beats, preamble, part, sec = SPLIT3_PART_S
         "adjusted to the product. Keep props and hands secondary.")
       .replace(/Show the presenter \(matching the attached character photo\)[^\n]*\n?/g, "");
   }
-  return text;
+  return protectProductViews(text);
 }
 
 /**
@@ -559,7 +573,7 @@ export function splitPromptIntoThreeScenes(promptText, { autoDuration = false } 
 // ---------------------------------------------------------------------------
 
 export const VOICE_PREVIEW_EMPTY = "Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.";
-const PREVIEW_ROLES_10 = ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Cận SP", "Cảnh 3 · 10s · Chốt CTA"];
+const PREVIEW_ROLES_10 = ["Cảnh 1 · 10s · Mở hook", "Cảnh 2 · 10s · Toàn SP", "Cảnh 3 · 10s · Chốt CTA"];
 const PREVIEW_ROLES_15 = ["Cảnh 1 · 15s", "Cảnh 2 · 15s"];
 
 function masterBeats(promptText) {
@@ -623,7 +637,7 @@ export function extractVoiceoverPreview(promptText, mode = "30") {
   }
   if (!blocks) {
     const lines = beats.map((b) => line(b, b.speech.join(" ")));
-    const warnAt = target === 15 ? 55 : 110;
+    const warnAt = target === 15 ? 66 : 110;
     blocks = [{ title: target === 15 ? "Toàn bộ · 15s" : "Toàn bộ · 30s", syllables: totalSyllables, warnAt, over: totalSyllables > warnAt, lines }];
   }
   return {
@@ -633,7 +647,7 @@ export function extractVoiceoverPreview(promptText, mode = "30") {
     estimatedSeconds,
     auto,
     overBudget: auto ? blocks.some((b) => b.over)
-      : estimatedSeconds + GROK_END_BUFFER_SECONDS > target || totalSyllables > (target === 15 ? 55 : 110),
+      : estimatedSeconds + GROK_END_BUFFER_SECONDS > target || totalSyllables > (target === 15 ? 66 : 110),
     blocks,
     fullText: blocks.map((b) => (blocks.length > 1 ? b.title + "\n" : "") + b.lines.map((l) => l.text).join("\n")).join("\n\n"),
   };

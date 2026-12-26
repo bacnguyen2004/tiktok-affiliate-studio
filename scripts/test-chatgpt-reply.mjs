@@ -85,7 +85,7 @@ try {
     tabId: 1, marker, duration: 30,
     sleep: async (ms) => { tick += ms; }, now: () => tick,
     checkEnabled: async () => {},
-  }), v7);
+  }), validateWebReply(v7, 30));
   assert.ok(reads >= 8, "reader must wait for a stable completed reply");
   const freeform = "Use the attached product photos to make one coherent video. ".repeat(12);
   assert.equal((await isolatedReader([turn("user", marker), turn("assistant", freeform)])(marker)).text, freeform.trim());

@@ -72,7 +72,7 @@ export async function shrinkImageBlob(blob, maxEdge = 1280, quality = 0.82) {
  * Returns { key, storedInSession, count, requestedCount, dataUrls, sourceUrls }.
  */
 export async function packChatGptImages(urls = []) {
-  const list = uniqueImageUrls(urls).slice(0, 6);
+  const list = uniqueImageUrls(urls, 8);
   const items = [];
   const dataUrls = [];
   const sourceUrls = [];

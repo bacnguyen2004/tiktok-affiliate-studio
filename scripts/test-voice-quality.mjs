@@ -37,16 +37,18 @@ for (const key of ["direct", "benefit", "conversation"]) {
   assert.equal(selected.voiceChoice, key);
   assert.equal(selected.voiceScript, finished);
   assert.equal(selected.voiceReview[0].closingCount, 7);
-  assert.deepEqual(selected.voiceReview[0].concerns, []);
+  // Price hook restored: this fixture opens with a question, so only the missing price hook is noted.
+  assert.deepEqual(selected.voiceReview[0].concerns.filter((c) => !/Chưa đúng cách mở|Câu đầu chưa mở bằng giá/.test(c)), []);
   assert.deepEqual(selected.voiceReview[0].hits, ["ngăn riêng", "đựng đồ khô"]);
   assert.equal(selected.scenes.length, 5);
+  assert.equal(selected.duration, 15);
   assert.equal(selected.scenes.at(-1).end, selected.duration);
-  assert.equal(narrationNeedsExpand(selected, 15), false);
+  assert.equal(narrationNeedsExpand(selected, 15), true);
   const prompt = renderMasterPrompt(assembleLocalPack(selected, ctx));
   assert.equal(universalSections(prompt).length, 9);
   assert.equal(readTimelineSpeech(prompt).join(" "), finished);
   assert.match(prompt, /closer view of the same product in place/);
-  assert.doesNotMatch(prompt, /extraDetail|52–60|5–10 tiếng|Nếu đang lựa/);
+  assert.doesNotMatch(prompt, /extraDetail|52–60|58–66|5–10 tiếng|Nếu đang lựa/);
 }
 const review = raw({ direct: short }, { direct: support });
 assert.equal(prepareNarration(review, ctx, "direct").voiceScript, short);
@@ -79,12 +81,13 @@ assert.match(selectedResult.scenes.at(-1).dialogue, /giỏ/);
 assert.equal(prepareNarration(fourBeats, ctx, "direct").voiceScript, noCart);
 assert.equal(packet.price.speak, "soft");
 assert.match(packet.price.spokenPhrase, /chưa tới chín mươi lăm ngàn/);
-assert.equal(packet.target.min, 52);
-assert.equal(packet.target.max, 60);
+assert.equal(packet.target.min, 58);
+assert.equal(packet.target.max, 66);
 assert.ok(request.text.format.schema.required.includes("extraDetail"));
 const longer = buildNarrationRequest({ product, settings: { ...settings, duration: 30 } });
 assert.ok(!longer.text.format.schema.required.includes("extraDetail"));
-assert.equal(narrationNeedsExpand({ voiceOptions: { direct: "từ ".repeat(43) } }, 15), false);
+assert.equal(narrationNeedsExpand({ voiceOptions: { direct: "từ ".repeat(43) } }, 15), true);
+assert.equal(narrationNeedsExpand({ voiceOptions: { direct: "từ ".repeat(60) } }, 15), false);
 for (const web of [buildGptWebPrompt, buildGptProjectPayload]) {
   const saved = webInstructions(30, true).replace(/syllables as a seller .*? Keep that cart line to one short sentence\./,
     "syllables with an immediate hook and a short friendly invitation to view the cart.");
@@ -92,9 +95,9 @@ for (const web of [buildGptWebPrompt, buildGptProjectPayload]) {
   assert.match(updated, /Giữ ánh sáng tự nhiên/);
   assert.doesNotMatch(updated, /invitation to view the cart|100–125 syllables/);
   assert.equal(updated.split("Under VIDEO OBJECTIVE").length, 2);
-  const systemPrompt = webInstructions(15).replace("52–60", "50–65");
+  const systemPrompt = webInstructions(15).replace("58–66", "50–65");
   const prompt = web({ product, duration: 15, systemPrompt });
-  assert.match(prompt, /52–60 tiếng/);
+  assert.match(prompt, /58–66 tiếng/);
   assert.match(prompt, /Tự chọn thứ tự kể/);
   assert.doesNotMatch(prompt, /four beats|bốn nhịp|cân nhắc năm hướng/);
   assert.doesNotMatch(prompt, /như đang bực hộ|chạm đúng điều khách ngán|frustrating expense or hassle/);

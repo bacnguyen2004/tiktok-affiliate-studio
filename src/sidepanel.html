@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TikTok Affiliate Studio v3.1</title>
+  <title>TikTok Affiliate Studio</title>
   <link rel="icon" href="../icons/48.png" />
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
@@ -18,7 +18,7 @@
           <div class="brand-sub">TikTok Shop → Ảnh → Prompt V7 → Video</div>
         </div>
       </div>
-      <span class="version-pill">v<span id="app-version">3.1.1</span></span>
+      <span class="version-pill">v<span id="app-version">3.8.38</span></span>
     </header>
 
     <!-- Navigation: 4-step workflow + Telegram + Settings -->
@@ -69,6 +69,10 @@
             <input id="input-tiktok-url" type="url" placeholder="Dán link TikTok Shop (vt.tiktok.com hoặc /view/product/...)" autocomplete="off" />
             <button id="btn-fetch-product" class="btn btn-primary">Lấy SP</button>
           </div>
+          <div class="btn-row space-top-sm">
+            <button id="btn-open-tiktok-shop" type="button" class="btn btn-secondary btn-sm">Mở TikTok Shop</button>
+          </div>
+          <p class="muted-xs space-top-sm">Bước 1 Auto: mở trang Shop trên trình duyệt. Chưa tự tìm SP.</p>
           <div id="captcha-box" class="alert-box warn hidden">
             <div class="alert-title">Cần giải Captcha trên tab TikTok</div>
             <p class="muted-sm">Giải captcha xong trên tab trình duyệt, sau đó bấm Tiếp tục.</p>
@@ -111,6 +115,12 @@
             <div class="field-group">
               <label for="select-sku">Phân loại (SKU)</label>
               <select id="select-sku"></select>
+              <button id="btn-rescan-skus" type="button" class="btn btn-secondary btn-sm space-top-sm">Quét lại ảnh phân loại</button>
+              <div id="sku-thumb-row" class="sku-thumb-row"></div>
+              <div id="sku-preview" class="sku-preview hidden">
+                <img id="sku-preview-img" alt="Ảnh phân loại đã chọn" />
+                <p id="sku-preview-caption" class="muted-xs"></p>
+              </div>
               <div id="sku-price-note" class="muted-xs"></div>
             </div>
 
@@ -135,13 +145,13 @@
       <section id="panel-images" class="tab-panel" data-panel="images">
         <div class="card">
           <div class="card-head">
-            <h2>2. Chọn ảnh sản phẩm (<span id="selected-img-count">0</span>/6)</h2>
+            <h2>2. Chọn ảnh sản phẩm (<span id="selected-img-count">0</span>/8)</h2>
             <div class="btn-row">
               <button id="btn-img-suggest" class="btn btn-ghost btn-sm">Gợi ý tốt nhất</button>
               <button id="btn-img-clear" class="btn btn-ghost btn-sm">Bỏ chọn</button>
             </div>
           </div>
-          <p class="muted-sm">Chọn tối đa 6 ảnh rõ sản phẩm nhất. Danh sách ảnh này sẽ được gửi chính xác sang ChatGPT và Grok.</p>
+          <p class="muted-sm">Tối đa 8 ảnh lúc lấy SP. Writer tự bỏ poster lệch (lưới so sánh, chỉ hộp, variant khác, ảnh gấp khi đã có ảnh đứng) rồi gửi Grok đủ góc SP thật. Không cần tick tay.</p>
           <div id="image-grid" class="image-grid"></div>
           <div class="btn-row space-top">
             <button id="btn-download-pack" class="btn btn-secondary btn-sm">Tải gói ảnh (.json + ảnh)</button>
@@ -186,124 +196,378 @@
         </div>
       </section>
 
-      <!-- STEP 3: PROMPT MASTER V7 -->
-      <section id="panel-prompt" class="tab-panel" data-panel="prompt">
-        <div class="card">
+      <!-- PROMPT -->
+      <section class="tab-panel" id="panel-prompt" data-panel="prompt">
+        <div class="card gen-card">
           <div class="card-head">
-            <h2>3. Tạo &amp; Duyệt Master Prompt V7</h2>
-            <span id="prompt-source-badge" class="chip">Chưa có</span>
+            <h2>3. Kịch bản bán hàng</h2>
+            <button class="btn btn-ghost btn-sm" id="jump-results" type="button" hidden>Kết quả</button>
           </div>
 
-          <p class="muted-xs director-auto-hint" id="director-auto-hint">GPT viết trọn lời thoại bán hàng trước, rồi tự chia clip và góc quay theo đúng nhịp câu. Grok dùng 7 cảnh quay sản phẩm. Nhân vật nếu có chỉ xuất hiện ở cảnh mở đầu.</p>
-            <details id="details-prompt-advanced" class="prompt-advanced">
-              <summary>Tùy chọn nâng cao</summary>
-              <div class="grid-2">
-            <div class="field-group">
-              <label for="select-price-mode">Cách nói giá</label>
-              <select id="select-price-mode">
-                <option value="auto">Tự động theo dữ liệu</option>
-                <option value="soft_price">Chưa tới / Tầm</option>
-                <option value="exact_price">Đọc giá chính xác</option>
-                <option value="no_price">Bỏ giá</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label for="input-environment">Bối cảnh (tuỳ chọn)</label>
-              <input id="input-environment" type="text" placeholder="VD: Gian bếp gia đình Việt" />
-            </div>
+          <div class="prompt-source prompt-bar">
+            <button type="button" id="prompt-photo" aria-label="Chọn lại ảnh sản phẩm" title="Chọn lại ảnh sản phẩm">
+              <span aria-hidden="true">SP</span>
+              <img id="gen-cover" referrerpolicy="no-referrer" alt="" hidden />
+            </button>
+            <div class="prompt-id">
+              <p class="gen-product" id="gen-product">Chưa có sản phẩm</p>
+              <div class="source-meta">
+                <span id="gen-meta"></span>
+                <button class="prompt-link" id="gen-images" type="button">Đổi ảnh</button>
               </div>
-            </details>
-
-          <div class="action-grid">
-            <button id="btn-gen-api" class="btn btn-primary">Tạo bằng OpenAI API</button>
-            <button id="btn-gen-chatgpt-web" class="btn btn-secondary">Mở &amp; điền ChatGPT Web</button>
-          </div>
-          <div id="api-usage-line" class="muted-xs space-top hidden"></div>
-        </div>
-
-        <div class="card voice-card">
-          <div id="voice-preview-box" class="voice-preview">
-            <div class="voice-preview-head">
-              <span class="voice-preview-title">Lời thoại tiếng Việt <span class="voice-preview-sub">(Check nhanh)</span></span>
-              <span id="voice-preview-badge" class="chip">0 âm tiết</span>
-              <button id="btn-copy-voiceover" class="btn btn-ghost btn-sm" type="button">Sao chép thoại</button>
-            </div>
-            <div id="voice-preview-body" class="voice-preview-body">
-              <p id="voice-preview-empty" class="muted-xs">Chưa có lời thoại — bấm Tạo Prompt ở trên để xem.</p>
-            </div>
-          </div>
-        </div>
-
-        <details id="details-technical-prompt" class="card tech-drawer">
-          <summary class="tech-drawer-summary"><span>Xem / chỉnh prompt kỹ thuật (Tiếng Anh &amp; từng cảnh)</span></summary>
-          <div class="tech-drawer-body">
-          <div class="card-head">
-            <h2>Master Prompt V7</h2>
-            <div class="btn-row">
-              <button id="btn-pull-chatgpt" class="btn btn-ghost btn-sm">Lấy từ tab GPT</button>
-              <button id="btn-paste-clipboard" class="btn btn-ghost btn-sm">Dán Clipboard</button>
-              <button id="btn-copy-prompt" class="btn btn-ghost btn-sm">Sao chép</button>
             </div>
           </div>
 
-          <div id="clipboard-preview-box" class="alert-box warn hidden">
-            <div class="alert-title">Nội dung Clipboard chưa đúng chuẩn V7</div>
-            <p id="clipboard-preview-reason" class="muted-sm"></p>
-            <pre id="clipboard-preview-text" class="code-preview"></pre>
-            <div class="btn-row">
-              <button id="btn-clipboard-force" class="btn btn-secondary btn-sm">Vẫn dùng nội dung này</button>
-              <button id="btn-clipboard-dismiss" class="btn btn-ghost btn-sm">Hủy</button>
-            </div>
-          </div>
-
-          <textarea id="textarea-master-prompt" rows="10" placeholder="Master Prompt V7 sẽ hiển thị tại đây. Bạn có thể chỉnh sửa trực tiếp rồi bấm Lưu."></textarea>
-
-          <div id="director-scenes-drawer" class="split-box space-top"></div>
-          <details id="split-scenes-box" class="split-box space-top" open>
-            <summary class="split-summary">
-              <span id="split-scenes-title">Tách 2 cảnh × 15s (= 30s)</span>
-              <span id="split-scenes-badge" class="chip">Chưa có prompt</span>
-            </summary>
-            <p id="split-scenes-note" class="muted-xs">Mỗi cảnh là 1 cú máy liên tục 15 giây, không cắt cảnh — ghép Cảnh 1 + Cảnh 2 thành video 30 giây.</p>
-            <div class="split-scene">
-              <div class="split-scene-head">
-                <span id="split-scene1-title" class="split-scene-title">Cảnh 1 (15s)</span>
-                <span id="split-scene1-badge" class="chip">0 tiếng</span>
-                <button id="btn-copy-scene1" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 1</button>
+          <div class="prompt-quick">
+            <div class="seg">
+              <span class="seg-label">Thời lượng</span>
+              <div class="dur-row two" role="group" aria-label="Thời lượng">
+                <button type="button" class="dur-btn" data-sec="15" aria-pressed="false">15s</button>
+                <button type="button" class="dur-btn active" data-sec="30" aria-pressed="true">30s linh hoạt</button>
               </div>
-              <textarea id="textarea-scene1" class="split-text" rows="5" readonly placeholder="Cảnh 1 sẽ tự tạo từ Master Prompt."></textarea>
             </div>
-            <div class="split-scene">
-              <div class="split-scene-head">
-                <span id="split-scene2-title" class="split-scene-title">Cảnh 2 (15s)</span>
-                <span id="split-scene2-badge" class="chip">0 tiếng</span>
-                <button id="btn-copy-scene2" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 2</button>
+            <div class="seg">
+              <span class="seg-label" id="style-label">Phong cách</span>
+              <div id="style-options" class="dur-row two" role="group" aria-labelledby="style-label">
+                <button type="button" class="dur-btn active" data-style="hybrid" aria-pressed="true">Có Min</button>
+                <button type="button" class="dur-btn" data-style="hands" aria-pressed="false">Chỉ tay</button>
               </div>
-              <textarea id="textarea-scene2" class="split-text" rows="5" readonly placeholder="Cảnh 2 sẽ tự tạo từ Master Prompt."></textarea>
             </div>
-            <div id="split-scene3-card" class="split-scene hidden">
-              <div class="split-scene-head">
-                <span id="split-scene3-title" class="split-scene-title">Cảnh 3 · 10s · Nhân vật chốt CTA</span>
-                <span id="split-scene3-badge" class="chip">0 tiếng</span>
-                <button id="btn-copy-scene3" class="btn btn-ghost btn-sm" type="button">Sao chép Cảnh 3</button>
+          </div>
+          <div class="prompt-hints">
+            <p class="hint" id="style-hint">Ưu tiên đúng sản phẩm · Ảnh shop chỉ làm tham chiếu. Dựng cảnh mới, người dẫn đứng bên cạnh khi phù hợp.</p>
+            <p class="hint" id="duration-hint">Ưu tiên 23–30 giây. Ít dữ kiện có thể ngắn hơn, nhiều ý hữu ích có thể dài hơn 30 giây.</p>
+          </div>
+          <span id="speech-target" class="speech-chip">Gợi ý 95–125 tiếng</span>
+
+          <div class="prompt-cta">
+            <button type="button" class="btn btn-primary primary btn-block" id="btn-generate-pack">Viết thoại + prompt Grok</button>
+            <p class="hint" id="gen-usage" role="status"></p>
+          </div>
+
+          <details id="prompt-advanced-drawer" class="prompt-fold prompt-advanced-drawer">
+            <summary>Tùy chỉnh kịch bản &amp; API</summary>
+
+            <div class="prompt-section prompt-block">
+              <h3>Sản phẩm &amp; giá</h3>
+              <div class="field-group">
+                <label for="gen-sku" id="gen-sku-label">Phân loại</label>
+                <select id="gen-sku"><option value="page">Sản phẩm gốc</option></select>
               </div>
-              <textarea id="textarea-scene3" class="split-text" rows="5" readonly placeholder="Cảnh 3 sẽ tự tạo từ Master Prompt."></textarea>
+              <div class="field-group">
+                <label for="gen-price">Cách nói giá</label>
+                <select id="gen-price">
+                  <option value="auto">AI tự chọn</option>
+                  <option value="soft_price" selected>Chưa tới / Tầm</option>
+                  <option value="exact_price">Đúng giá SKU</option>
+                  <option value="no_price">Bỏ giá</option>
+                </select>
+              </div>
+              <label for="gen-sku-price" id="gen-sku-price-label" class="field-stack" hidden>
+                <span id="gen-sku-price-caption">Giá SKU đã kiểm tra trên TikTok</span>
+                <input id="gen-sku-price" type="text" inputmode="numeric" placeholder="Ví dụ: ₫189.000" />
+              </label>
+              <label class="check" id="gen-sku-confirm-label" hidden>
+                <input id="gen-sku-confirm" type="checkbox" />
+                <span>Tôi đã kiểm tra giá của đúng loại này trên TikTok</span>
+              </label>
+              <p id="price-preview" aria-live="polite">Chọn sản phẩm để xem cách nói giá.</p>
+              <details id="sales-brief" class="prompt-fold" hidden>
+                <summary>Điểm bán &amp; nguồn dữ liệu <span id="fact-count"></span></summary>
+                <div class="voice-review" id="sales-brief-text"></div>
+                <div id="shop-evidence" hidden>
+                  <h3>Điểm bán theo thứ tự ưu tiên</h3>
+                  <p class="hint">Thông tin của shop, chưa xác minh độc lập.</p>
+                  <ol id="evidence-list"></ol>
+                </div>
+                <p class="hint" id="evidence-limit" hidden></p>
+                <details id="held-evidence" hidden>
+                  <summary id="held-count"></summary>
+                  <ul id="held-list"></ul>
+                </details>
+              </details>
+              <p class="hint" id="evidence-warning" hidden></p>
+            </div>
+
+            <div class="prompt-section prompt-block">
+              <h3>Nhân vật</h3>
+              <div class="field-group">
+                <label for="gen-character-pick">Người trên camera</label>
+                <select id="gen-character-pick">
+                  <option value="">Không lộ mặt</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="prompt-section prompt-block prompt-writing">
+              <div class="prompt-row">
+                <h3 id="hook-title">Cách mở đầu</h3>
+              </div>
+              <div id="hook-options" role="group" aria-labelledby="hook-title">
+                <button type="button" data-hook="auto" aria-pressed="true">Tự chọn</button>
+                <button type="button" data-hook="price" aria-pressed="false">Nhấn giá</button>
+                <button type="button" data-hook="question" aria-pressed="false">Hỏi đáp</button>
+                <button type="button" data-hook="benefit" aria-pressed="false">Lợi ích</button>
+              </div>
+              <div id="price-hook-wrap" hidden>
+                <p class="prompt-k" id="price-hook-title">Kiểu mở giá</p>
+                <div id="price-hook-options" role="group" aria-labelledby="price-hook-title">
+                  <button type="button" data-price-hook="rotate" aria-pressed="true">Xoay kiểu giá</button>
+                  <button type="button" data-price-hook="direct" aria-pressed="false">Giá trực tiếp</button>
+                  <button type="button" data-price-hook="surprise" aria-pressed="false">Giá bất ngờ</button>
+                  <button type="button" data-price-hook="design" aria-pressed="false">Giá + thiết kế</button>
+                  <button type="button" data-price-hook="use" aria-pressed="false">Giá + công dụng</button>
+                  <button type="button" data-price-hook="audience" aria-pressed="false">Giá + đối tượng</button>
+                  <button type="button" data-price-hook="need" aria-pressed="false">Giá + nhu cầu</button>
+                  <button type="button" data-price-hook="curious" aria-pressed="false">Giá + tò mò</button>
+                  <button type="button" data-price-hook="value" aria-pressed="false">Giá + giá trị</button>
+                  <button type="button" data-price-hook="soft_intro" aria-pressed="false">Giới thiệu tự nhiên</button>
+                  <button type="button" data-price-hook="quantity" aria-pressed="false">Giá + bộ</button>
+                </div>
+              </div>
+              <p class="hint" id="hook-hint">Chọn cách mở theo nhu cầu hoặc nét riêng của món.</p>
+              <div class="prompt-row">
+                <label for="voice-style">Phong cách lời thoại</label>
+                <button class="prompt-link" type="button" id="clear-style" hidden>Xóa</button>
+              </div>
+              <textarea id="voice-style" rows="3" maxlength="1200" placeholder="Để trống để dùng giọng Linh Ăn Vặt (@linatran121). Ví dụ: nói nhanh, vui, dí dỏm như đang khoe món ngon với bạn bè."></textarea>
+              <p class="hint" id="style-save">Mặc định: giọng Linh Ăn Vặt (@linatran121) · Nữ miền Nam · Gọi “các bác” · Hook gắt, nói nhanh vui, cuối bài ghim giỏ hàng.</p>
+              <details>
+                <summary>Mẫu thoại yêu thích</summary>
+                <div class="prompt-row">
+                  <label for="voice-samples">Mỗi mẫu cách nhau một dòng trống</label>
+                  <button class="prompt-link" type="button" id="clear-voice-samples" hidden>Xóa mẫu</button>
+                </div>
+                <textarea id="voice-samples" rows="5" maxlength="1800" aria-describedby="voice-samples-hint" placeholder="Dán vài câu bạn thích nghe người bán nói. Để trống để dùng mẫu có sẵn."></textarea>
+                <p class="hint" id="voice-samples-hint">Tối đa 1.800 ký tự. Mẫu lưu trên máy và được gửi cho AI khi viết thoại cho mọi sản phẩm, kể cả qua bot. Chỉ dùng để tham khảo lối nói. Đừng dán thông tin riêng tư.</p>
+              </details>
+              <details>
+                <summary>Bối cảnh và trang phục</summary>
+                <div class="field-group">
+                  <label for="video-environment">Bối cảnh</label>
+                  <input id="video-environment" type="text" maxlength="600" placeholder="Để trống để AI tự chọn theo sản phẩm" />
+                </div>
+                <div class="field-group">
+                  <label for="video-outfit">Trang phục nhân vật</label>
+                  <input id="video-outfit" type="text" maxlength="300" placeholder="Để trống để AI tự chọn" />
+                </div>
+                <p class="hint">Áp dụng cho các lần tạo tiếp theo, kể cả Telegram. Xóa nội dung để trở về tự động.</p>
+              </details>
+              <label class="photo-switch" for="writer-photos">
+                <span>Dùng ảnh sản phẩm khi viết thoại<small>Nhận diện màu và kiểu dáng · Có thể tăng phí</small></span>
+                <input type="checkbox" id="writer-photos" role="switch" checked />
+              </label>
+            </div>
+
+            <div class="prompt-section prompt-block" id="prompt-channel">
+              <h3>Cách tạo prompt</h3>
+              <div class="channel-switch" role="group" aria-label="Kênh tạo prompt">
+                <button type="button" class="channel-btn is-active" data-channel="api">API OpenAI</button>
+                <button type="button" class="channel-btn" data-channel="web">ChatGPT Web</button>
+              </div>
+              <p class="hint" id="channel-hint">Mặc định API: dán khóa OpenAI, bấm Viết thoại + prompt Grok. Bot Telegram cũng dùng API khi tắt «Tự động ChatGPT Web».</p>
+            </div>
+
+            <div id="prompt-channel-api" class="prompt-block">
+              <div class="field-group">
+                <label for="gpt-key-prompt">Khóa API OpenAI</label>
+                <input id="gpt-key-prompt" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+              </div>
+              <div class="field-group">
+                <label for="gpt-model-prompt">Mô hình</label>
+                <input id="gpt-model-prompt" type="text" spellcheck="false" autocomplete="off" placeholder="gpt-6.2-sol" value="gpt-6.2-sol" />
+              </div>
+              <p class="hint">Key chỉ trên máy này. Đồng bộ với ô trong Nâng cao.</p>
+              <p class="hint" id="expand-cost-hint">Nếu thoại chưa tới khoảng 23 giây và còn dữ kiện, Studio có thể gọi API thêm một lần để bổ sung ý. Lượt này có tính phí.</p>
+              <details id="api-inspector" class="prompt-fold">
+                <summary>Xem dữ liệu API &amp; prompt viết thoại</summary>
+                <p class="hint">Xem trước lượt viết thoại ngay trên máy, không gọi API. Sau khi tạo, có thể xem lại hai yêu cầu trong lần mở bảng này. Ảnh được thay bằng số thứ tự.</p>
+                <div class="inspect-actions">
+                  <button type="button" class="btn btn-ghost ghost sm btn-sm" id="preview-writer">Xem trước lời nhắc</button>
+                  <button type="button" class="btn btn-ghost ghost sm btn-sm" id="last-writer" hidden>Đã viết thoại</button>
+                  <button type="button" class="btn btn-ghost ghost sm btn-sm" id="last-director" hidden>Đã dựng cảnh (cũ)</button>
+                </div>
+                <p class="hint" id="inspect-status" role="status"></p>
+                <div id="inspect-body" hidden>
+                  <div class="prompt-row">
+                    <select id="inspect-part" aria-label="Phần yêu cầu API">
+                      <option value="data">Dữ liệu đầu vào</option>
+                      <option value="instructions">System prompt</option>
+                      <option value="schema">JSON đầu ra</option>
+                      <option value="body">Toàn bộ JSON</option>
+                    </select>
+                    <button id="copy-input" type="button" class="prompt-link">Sao chép</button>
+                  </div>
+                  <textarea id="inspect-json" aria-label="Nội dung gửi API" readonly rows="12" spellcheck="false"></textarea>
+                </div>
+              </details>
+            </div>
+
+            <button type="button" class="btn btn-ghost ghost btn-block" id="btn-write-only">Chỉ viết 1 bản (duyệt tay)</button>
+
+            <div id="prompt-channel-web" class="prompt-block" hidden>
+              <div class="web-flow-card">
+                <div class="prompt-row studio-heading">
+                  <h2>ChatGPT Web → Grok</h2>
+                  <span class="pill soft" id="web-flow-pill">Web</span>
+                </div>
+                <ol class="web-flow-steps" id="web-flow-steps">
+                  <li data-step="send">Gửi dữ liệu + ảnh sang GPT Project</li>
+                  <li data-step="wait">Chờ ChatGPT trả Master Prompt</li>
+                  <li data-step="save">Studio lưu prompt vào sản phẩm</li>
+                  <li data-step="grok">Gửi prompt + ảnh sang Grok</li>
+                </ol>
+                <p class="hint" role="status" id="gpt-send-status">Chưa chạy. Chọn ảnh rồi bấm nút bên dưới để theo dõi từng bước.</p>
+                <div class="card-head tight">
+                  <label for="studio-log">Nhật ký chạy</label>
+                  <button type="button" class="btn btn-ghost ghost sm btn-sm" id="btn-studio-log-clear">Xóa log</button>
+                </div>
+                <textarea id="studio-log" rows="7" readonly spellcheck="false" placeholder="Bấm gửi Web → từng bước (ảnh / gửi / lỗi) hiện ở đây."></textarea>
+                <div class="field-group">
+                  <label for="chatgpt-project-url">Link GPT Project</label>
+                  <input id="chatgpt-project-url" type="url" spellcheck="false" placeholder="https://chatgpt.com/g/g-p-…" />
+                </div>
+                <p class="hint">Mỗi sản phẩm mở chat mới. Master Prompt V7 tự chọn bối cảnh, hình ảnh và nhịp đọc theo thời lượng đã chọn.</p>
+                <div class="card-head tight">
+                  <label for="gpt-web-analysis">Dữ liệu sẽ gửi</label>
+                  <button type="button" class="btn btn-ghost ghost sm btn-sm" id="btn-analysis-refresh">Làm mới</button>
+                </div>
+                <textarea id="gpt-web-analysis" rows="8" spellcheck="false" placeholder="Thông tin từ trang sản phẩm."></textarea>
+                <div class="prompt-web-actions">
+                  <button type="button" class="btn btn-primary primary btn-block" id="btn-gpt-to-grok">Gửi ChatGPT → Chờ kết quả → Gửi Grok</button>
+                  <button type="button" class="btn btn-ghost ghost btn-block" id="btn-gpt-web">Chỉ gửi sang GPT Project</button>
+                  <button type="button" class="btn btn-primary primary btn-block" id="btn-capture-gpt-reply">Lấy prompt (sau khi Sao chép trên GPT)</button>
+                  <p class="hint">Trên ChatGPT: bấm <strong>Sao chép</strong> → đợi toast xanh «Studio đã nhận…» → quay lại bấm nút trên.</p>
+                  <label for="gpt-prompt-paste">Hoặc dán tay (Ctrl+V)</label>
+                  <textarea id="gpt-prompt-paste" rows="4" spellcheck="false" placeholder="Sao chép trên GPT → Ctrl+V vào đây → Lưu"></textarea>
+                  <button type="button" class="btn btn-ghost ghost btn-block" id="btn-save-pasted-prompt">Lưu prompt đã dán</button>
+                  <button type="button" class="prompt-link" id="btn-copy-gpt-project">Sao chép dữ liệu cho GPT Project</button>
+                  <button type="button" class="prompt-link" id="btn-copy-gpt-project-fold" hidden>Sao chép dữ liệu động · GPT Project</button>
+                </div>
+                <p class="hint" id="web-action-hint">Cách chắc nhất: Sao chép trên GPT → Ctrl+V vào ô trên → Lưu. Nút «Lấy prompt» cũng thử clipboard/DOM tự động.</p>
+                <details class="prompt-fold" id="web-advanced-fold">
+                  <summary>Tùy chọn khi không dùng Project</summary>
+                  <div class="card-head tight">
+                    <label for="gpt-web-system">Hướng dẫn tạo video (ChatGPT thường)</label>
+                    <button type="button" class="btn btn-ghost ghost sm btn-sm" id="btn-gpt-web-reset">Mặc định</button>
+                  </div>
+                  <textarea id="gpt-web-system" rows="6" spellcheck="false"></textarea>
+                  <p class="hint">Chỉ dùng khi để trống link Project. Có Project thì Studio bỏ qua ô này.</p>
+                </details>
+              </div>
             </div>
           </details>
+        </div>
 
+        <div class="card" id="voice-draft" hidden>
+          <div class="card-head">
+            <h2>Duyệt lời thoại</h2>
+            <button class="btn btn-ghost btn-sm" type="button" id="draft-dismiss">Đóng</button>
           </div>
-        </details>
+          <p class="hint" id="draft-note"></p>
+          <div id="draft-options" role="group" aria-label="Các bản thoại theo thứ tự đề xuất"></div>
+          <button id="draft-swap" type="button" hidden>
+            <strong>Đổi riêng câu mở <span aria-hidden="true">⇄</span></strong>
+            <span id="draft-alt"></span>
+          </button>
+          <div class="prompt-row voice-editor-title">
+            <label for="draft-text">Lời thoại để tạo prompt</label>
+            <button class="prompt-link" type="button" id="draft-reset">Khôi phục</button>
+          </div>
+          <textarea rows="9" id="draft-text" maxlength="4000" aria-describedby="draft-meter" placeholder="Sửa hoặc dán lời thoại liền mạch"></textarea>
+          <div id="draft-meter" aria-live="polite"></div>
+          <details class="prompt-fold">
+            <summary>Vì sao Studio chọn bản này?</summary>
+            <div id="draft-review"></div>
+          </details>
+          <button class="btn btn-primary primary btn-block" id="draft-approve" type="button">Tạo prompt Grok với bản đã chọn →</button>
+          <p id="draft-status" class="hint" role="status"></p>
+        </div>
 
-        <div class="card prompt-finish-card">
-          <div class="field-group space-top">
-            <label for="textarea-caption">Caption &amp; Hashtags TikTok</label>
-            <textarea id="textarea-caption" rows="3" placeholder="Caption bán hàng ngắn gọn + hashtags..."></textarea>
+        <div class="card results-card" id="gen-results" hidden>
+          <div class="card-head result-header">
+            <div>
+              <h2 id="script-result-title">Kết quả</h2>
+              <p class="sub" id="result-summary"></p>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" id="back-to-setup">Thiết lập</button>
           </div>
-
-          <div class="btn-row space-top">
-            <button id="btn-save-prompt" class="btn btn-secondary">Lưu Prompt</button>
-            <button id="btn-next-video" class="btn btn-primary">Tiếp sang Bước 4: Grok Video →</button>
+          <div class="result-tabs" role="group" aria-label="Nội dung video">
+            <button type="button" class="result-tab" data-result="voice">Thoại</button>
+            <button type="button" class="result-tab result-tab-look" data-result="look">Ngoại hình</button>
+            <button type="button" class="result-tab" data-result="timeline">Cảnh</button>
+            <button type="button" class="result-tab active" data-result="prompt">Prompt</button>
+            <button type="button" class="result-tab" data-result="caption">Caption</button>
+            <button type="button" class="result-tab" data-result="analysis">Phân tích</button>
+            <button type="button" class="result-tab" data-result="cover">Bìa</button>
+            <button type="button" class="result-tab" data-result="compliance">Kiểm</button>
           </div>
+          <div class="result-pane" id="result-analysis" hidden>
+            <div id="result-analysis-body"></div>
+          </div>
+          <div class="result-pane" id="result-look" hidden>
+            <div class="card-head tight">
+              <h2>Ngoại hình &amp; khóa SP</h2>
+              <button type="button" class="btn btn-ghost ghost sm btn-sm" id="btn-copy-look">Sao chép</button>
+            </div>
+            <p class="hint">Khóa SP ngắn theo tên/SKU + ảnh tham chiếu (không còn GPT viết BODY GEOMETRY). Timeline cảnh gắn theo từng câu thoại.</p>
+            <div id="result-look-body"></div>
+          </div>
+          <div class="result-pane" id="result-prompt">
+            <div class="card-head tight">
+              <h2>Master Prompt</h2>
+              <button type="button" class="btn btn-ghost ghost sm btn-sm" id="btn-copy-prompt">Sao chép</button>
+            </div>
+            <textarea id="master-prompt" rows="14" placeholder="Hiện sau khi tạo nội dung."></textarea>
+          </div>
+          <div class="result-pane" id="result-timeline" hidden></div>
+          <div class="result-pane" id="result-voice" hidden>
+            <div id="voice-compare" class="prompt-row" hidden>
+              <h3>Chọn bản thoại</h3>
+              <button class="prompt-link" id="compare-all" type="button" aria-expanded="false" aria-controls="voice-choices">Xem tất cả</button>
+            </div>
+            <div id="voice-choices" role="group" aria-label="Chọn cách bán hàng" hidden>
+              <button type="button" class="voice-option" data-voice="direct">
+                <span class="take-title">Bản 1<span class="take-count"></span></span>
+                <span class="take-preview"></span>
+              </button>
+              <button type="button" class="voice-option" data-voice="conversation">
+                <span class="take-title">Bản 2<span class="take-count"></span></span>
+                <span class="take-preview"></span>
+              </button>
+              <button type="button" class="voice-option" data-voice="benefit" hidden>
+                <span class="take-title">Bản 3<span class="take-count"></span></span>
+                <span class="take-preview"></span>
+              </button>
+            </div>
+            <p class="hint" id="take-note" hidden></p>
+            <div class="prompt-row voice-editor-title">
+              <label for="voice-script">Chỉnh lời thoại</label>
+              <button type="button" id="copy-voice" class="prompt-link">Sao chép thoại</button>
+            </div>
+            <textarea id="voice-script" rows="9" aria-describedby="voice-help voice-review" placeholder="Thoại tiếng Việt của video này"></textarea>
+            <p class="hint" id="voice-help"></p>
+            <div id="speech-bars" hidden></div>
+            <div id="voice-review" class="voice-review" aria-live="polite" hidden></div>
+          </div>
+          <div class="result-pane" id="result-caption" hidden>
+            <label for="caption-out">Caption</label>
+            <textarea id="caption-out" rows="4" placeholder="Caption đúng sản phẩm này"></textarea>
+            <label for="caption-tags">Hashtag</label>
+            <textarea id="caption-tags" rows="2" placeholder="#hashtag"></textarea>
+          </div>
+          <div class="result-pane" id="result-cover" hidden>
+            <label for="cover-title">Tiêu đề bìa</label>
+            <input id="cover-title" type="text" />
+            <label for="cover-prompt">Prompt bìa</label>
+            <textarea id="cover-prompt" rows="5"></textarea>
+          </div>
+          <div class="result-pane" id="result-compliance" hidden>
+            <ul id="compliance-list" class="check-list"></ul>
+            <button type="button" class="btn btn-ghost ghost btn-block" id="btn-watched">Tôi đã xem video render</button>
+            <p class="hint">READY_TO_PUBLISH chỉ sau khi bạn xem file video. Mục kiểm trong prompt không thay bước này.</p>
+          </div>
+          <button type="button" id="to-video" class="btn btn-primary primary btn-block">Qua tab Video →</button>
         </div>
       </section>
 
@@ -327,7 +591,7 @@
             <div id="grok-image-strip" class="thumb-strip"></div>
           </div>
 
-          <p class="muted-xs">Giữ nguyên lời thoại. Sản phẩm đứng yên, tay ngoài khung hình. Chọn ảnh cùng một mẫu ở Bước 2, ưu tiên ảnh rõ toàn bộ sản phẩm đầu tiên.</p>
+          <p class="muted-xs">Giữ nguyên lời thoại. Min cầm-khoe đúng loại đã chọn. Grok nhận ảnh ô Kích thước đang chọn. Combo: poster + từng cây cùng màu. Không gallery, infographic.</p>
           <details class="space-top" id="grok-full-preview">
             <summary>Xem prompt Grok cho cả video</summary>
             <textarea id="grok-full-text" rows="9" readonly aria-label="Prompt Grok cho cả video"></textarea>
@@ -348,10 +612,10 @@
           </details>
           <div id="grok-split3-send-bar" class="split-send-bar split-send-bar-3 space-top-sm hidden">
             <button id="btn-send-grok-scene1-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 1 (10s · Hook) → Grok</button>
-            <button id="btn-send-grok-scene2-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (10s · Cận SP) → Grok</button>
+            <button id="btn-send-grok-scene2-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 2 (10s · Toàn SP) → Grok</button>
             <button id="btn-send-grok-scene3-10s" class="btn btn-secondary btn-sm" type="button">Gửi Cảnh 3 (10s · CTA) → Grok</button>
           </div>
-          <p id="grok-split3-send-note" class="muted-xs split-send-note hidden">Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 cận sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.</p>
+          <p id="grok-split3-send-note" class="muted-xs split-send-note hidden">Chế độ 3 cảnh × 10s: Cảnh 1 nhân vật mở hook, Cảnh 2 toàn sản phẩm (chỉ gửi ảnh SP), Cảnh 3 nhân vật chốt CTA.</p>
           <div class="btn-row space-top-sm">
             <button id="btn-open-grok-tab" class="btn btn-ghost btn-sm">Mở tab Grok</button>
             <button id="btn-mark-video-done" class="btn btn-ghost btn-sm">Đánh dấu Video đã xong</button>

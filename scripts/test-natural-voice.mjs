@@ -26,10 +26,10 @@ for (const duration of [15, 30]) {
   for (const build of [buildNarrationRequest, buildNarrationExpandRequest]) {
     const request = build({ product, settings: { ...settings, duration } });
     assert.ok(request.input[0].content.includes(VOICE_BRIEF));
-    assert.equal(packet(request).priceHookRequired, false);
+    assert.equal(packet(request).priceHookRequired, true); // auto + verified price => price hook
     assert.equal(packet(request).price.spokenPhrase, price);
-    assert.equal(packet(request).target.min, duration === 15 ? 52 : undefined);
-    assert.equal(packet(request).target.max, duration === 15 ? 60 : undefined);
+    assert.equal(packet(request).target.min, duration === 15 ? 58 : undefined);
+    assert.equal(packet(request).target.max, duration === 15 ? 66 : undefined);
     if (duration === 30) {
       assert.equal(packet(request).target.flexible, true);
       assert.equal(packet(request).target.mustReachMin, false);
@@ -63,7 +63,9 @@ const raw = scripts => JSON.stringify({ buyerNeed: "Trang trí góc phòng", sel
 assert.ok(countSpeech(natural) >= 50 && countSpeech(natural) <= 65);
 for (const key of ["direct", "benefit", "conversation"]) {
   const scripts = { direct: catalog, benefit: catalog, conversation: catalog, [key]: natural };
-  assert.equal(prepareNarration(raw(scripts), context).voiceChoice, key);
+  // Price hook restored: the catalog take opens with the price, the natural take says it later.
+  assert.notEqual(prepareNarration(raw(scripts), context).voiceChoice, key);
+  assert.match(prepareNarration(raw(scripts), context).voiceScript, /^Tranh đồng hồ này chưa tới/);
 }
 const response = raw({ direct: catalog, conversation: natural, benefit: unsafe });
 const chosen = prepareNarration(response, context);
@@ -74,8 +76,9 @@ assert.equal(prepareNarration(response, { product, settings: { ...settings, hook
 const pack = assembleLocalPack(chosen, context);
 const final = buildGrokChatText({ masterPrompt: renderMasterPrompt(pack) });
 assert.equal(universalSections(final).length, 9);
-assert.equal(readTimelineSpeech(final).join(" "), natural);
-assert.doesNotMatch(final, /scripts\.direct|alternateOpenings|ba góc khác nhau|Tui đã xài|in nét/);
+// Price hook restored: with auto opening, the take that opens with the price is chosen.
+assert.equal(readTimelineSpeech(final).join(" "), catalog);
+assert.doesNotMatch(final, /scripts\.direct|alternateOpenings|ba góc khác nhau|Tui đã xài|treo đồng hồ ta/);
 for (const risky of ["Cam kết hiệu quả 100%", "Chữa khỏi đau lưng", "Chỉ hôm nay", "Nhắn qua Zalo", "Mình đã\ndùng rồi"]) {
   assert.ok(narrationRisk(risky.normalize("NFD")), risky);
 }
